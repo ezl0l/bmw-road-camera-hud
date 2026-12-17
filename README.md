@@ -22,9 +22,9 @@ Starting in 0.6.5, **Speed units** and **Distance units** follow iDrive by defau
 
 ![Road camera warning demo on the iDrive display](docs/screenshots/en/camera.png)
 
-[Overview](docs/screenshots/en/overview.png) · [Average speed](docs/screenshots/en/average.png) · [Camera history](docs/screenshots/en/journal.png) · [Pass details](docs/screenshots/en/pass.png)
+[Overview](docs/screenshots/en/overview.png) · [Average speed](docs/screenshots/en/average.png) · [Camera history](docs/screenshots/en/journal.png) · [Pass details](docs/screenshots/en/pass.png) · [Settings](docs/screenshots/en/settings.png)
 
-The screenshots show demo scenarios captured in the offline renderer.
+The screenshots show demo scenarios in the 0.6.6 instrument-style interface, captured in the offline renderer. The database dates and matching mode are available under **Camera data and diagnostics**.
 
 ## Head-up display
 
@@ -46,7 +46,7 @@ The app runs in the background on the BMW head unit. It reads the car’s positi
 
 **HUD card size** defaults to 130%. Settings offers 100%, 115%, 130%, and 140%. Resizing keeps the bottom and right edges anchored.
 
-When available, the card lists details beneath the camera type, such as bus lane, intersection, crosswalk, shoulder, parking, lane markings, and rear capture. Multiple details wrap onto additional lines.
+When available, the center display lists camera details such as bus lane, intersection, crosswalk, shoulder, parking, lane markings, and rear capture. The HUD shows the distance and limit, plus the measured average speed in an average-speed section.
 
 The limit ring flashes red once a second when the car reaches the selected threshold above the limit. **Flashing threshold above the limit** ranges from 0 to 30 km/h and defaults to +10 km/h. At zero, any speed above the limit triggers flashing. The ring stops flashing if vehicle speed or the camera limit is unavailable.
 

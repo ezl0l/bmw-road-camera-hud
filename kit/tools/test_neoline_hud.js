@@ -141,10 +141,9 @@ for (const sizePercent of hudSetting.steps) {
         const card = cardText({ label: 'Стрелка', limit: 60, distance: 420, average: 64, flags });
         lines.length = 0;
         drawCard(canvas, card, 0, 0, place.scale, true);
-        const labelIndex = lines.findIndex(({ text }) => text === card.label);
-        assert(labelIndex >= 0);
-        const features = lines.slice(labelIndex + 1, -1).map(({ text }) => text.split(' · '));
-        assert.deepStrictEqual([].concat(...features), card.flags);
+        assert(lines.some(({ text }) => text === card.distance));
+        assert(lines.some(({ text }) => text === card.average));
+        assert(lines.every(({ text }) => !card.flags.includes(text)));
         for (const { text, x, y, size, opts } of lines) {
             const font = fonts.get(opts.font || 'label', size, text);
             for (const char of text) {
@@ -259,7 +258,7 @@ async function integration() {
         timer();
         const dim = overlay.pixelsSent;
         assert.strictEqual(state.view().flash, 'dim');
-        assert(hasPixel(dim, 158, 33, 28));
+        assert(hasPixel(dim, 168, 70, 61));
         let changed = 0;
         for (let i = 0; i < bright.length; i += 4) {
             if (bright[i] === dim[i] && bright[i + 1] === dim[i + 1] && bright[i + 2] === dim[i + 2]) continue;
@@ -291,15 +290,23 @@ async function integration() {
 
         car.statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
         const labels = {}, visible = {};
-        let screenText = [];
+        let screenText = [], targets = [], picker;
+        const settingsSpec = require(path.join(app, 'kit/app-spec.json')).settings;
+        bg.settings.item = (key) => settingsSpec.find(item => item.key === key);
+        bg.settings.shown = () => true;
+        bg.settings.display = (key) => String(values[key] || bg.settings.item(key).default);
+        bg.settings.set = (key, value) => { values[key] = value; handlers.settings(key); };
         const context = {
             background: state, settings: bg.settings,
             canvas(w, h) {
                 screenText = [];
+                targets = [];
                 const cv = new Canvas(w, h), text = cv.text.bind(cv);
                 cv.text = (value, ...args) => { screenText.push(value); return text(value, ...args); };
+                cv.target = (_x, _y, _w, _h, run, key) => targets.push({ run, key });
                 return cv;
             },
+            sheet: (value) => { picker = value; },
             theme: () => ({ bg: '#141a21', text: '#ffffff', dim: '#bbc8d6' }),
             loop(_screen, _fps, callback) { render = callback; },
             onTab: (callback) => { selectTab = callback; },
@@ -326,12 +333,12 @@ async function integration() {
         await buttons.BTN_ACTION();
         assert.strictEqual(labels.BTN_ACTION, 'К журналу');
         assert.strictEqual(visible.BTN_PAGE, true);
-        assert(hasPixel(screen.d, 130, 215, 239), 'the detailed pass should draw the speed trace');
+        assert(hasPixel(screen.d, 166, 196, 198), 'the detailed pass should draw the track');
         await buttons.BTN_PAGE();
-        assert(!hasPixel(screen.d, 130, 215, 239), 'a legacy entry should show its summary');
+        assert(!hasPixel(screen.d, 166, 196, 198), 'a legacy entry should show its summary');
         assert.strictEqual(visible.BTN_PAGE, false);
         await buttons.BTN_PREV();
-        assert(hasPixel(screen.d, 130, 215, 239));
+        assert(hasPixel(screen.d, 166, 196, 198));
         const speedUnits = watches.get('de.bmw.infotainment.vehicle.Vehicle').statusNewCurrentUnitsStatusExt;
         const distanceUnits = watches.get('de.bmw.infrastructure.EnvironmentalInformation').UnitBN2020;
         speedUnits({ unitOfMeasurementSpeedometerDigital: 'MEILEN' });
@@ -356,6 +363,16 @@ async function integration() {
         assert.deepStrictEqual(state.units(), { speed: 'kmh', distance: 'yards' });
         values.distanceUnit = 'metric';
         assert.deepStrictEqual(state.units(), { speed: 'kmh', distance: 'metric' });
+        await context.openAppSettings();
+        assert(screenText.includes('Единицы и журнал'));
+        targets.find(target => target.key === 'setting-speedUnit').run();
+        assert.strictEqual(picker.open.key, 'speedUnit');
+        picker.sub = 2;
+        assert.strictEqual(picker.choose(), 'close');
+        assert.strictEqual(values.speedUnit, 'mph');
+        await targets.find(target => target.key === 'settings-diagnostics').run();
+        assert(screenText.includes('База камер и диагностика'));
+        values.speedUnit = 'kmh';
         await selectTab(1);
         assert.strictEqual(labels.BTN_ACTION, 'Разбор');
         await buttons.BTN_SECTION();

@@ -3,7 +3,7 @@
 const { local } = require('./cameras');
 const { CLIP_MS } = require('./trip-journal');
 const { withAlpha } = require('./kit/canvas');
-const { panel } = require('./app-view');
+const { colors, text, chevron } = require('./instrument-ui');
 const { t: translate, cameraLabel, decimal } = require('./localization');
 const { speedValue, speedUnit, formatSpeed } = require('./units');
 
@@ -17,8 +17,7 @@ function stamp(ms, full) {
 }
 
 function drawJournal(ctx, journal, page, openPass, units) {
-    const theme = ctx.theme();
-    const cv = ctx.canvas(1600, 520).clear(theme.bg);
+    const cv = ctx.canvas(1600, 520).clear(colors.bg);
     const pages = [];
     for (const trip of journal ? journal.trips : []) {
         const events = trip.events.slice().reverse();
@@ -28,55 +27,53 @@ function drawJournal(ctx, journal, page, openPass, units) {
     }
     const index = Math.max(0, Math.min(page, pages.length - 1));
     const selected = pages[index];
-    const label = (value, x, y, size, colour, align) => cv.text(translate(value), x, y, size, colour,
-        { align: align || 'left', literal: true });
+    const label = (value, x, y, size, colour, align = 'left', width) =>
+        text(cv, translate(value), x, y, size, colour, { align, width });
     if (!selected) {
-        panel(cv, theme, 44, 50, 1512, 438);
-        label('Записей пока нет', 800, 247, 47, theme.text, 'center');
-        label('Здесь появятся проезды, при которых приложение зафиксировало вероятное превышение.',
-            800, 306, 26, theme.dim, 'center');
+        label('Записей пока нет', 800, 258, 37, colors.dim, 'center');
     } else {
         const { trip, events } = selected;
         const name = journal.active === trip ? 'Текущая поездка' : 'Поездка';
-        label(translate(name) + '  ·  ' + stamp(trip.started, true), 68, 96, 38, theme.text);
-        if (pages.length > 1) label((index + 1) + ' / ' + pages.length, cv.own ? 1368 : 1514, 109, 26, theme.dim, 'right');
-        label('Проезды с вероятным превышением', 68, 132, 25, theme.dim);
+        label(name, 56, 106, 43, colors.text);
+        label(stamp(trip.started, true), 56, 146, 23, colors.dim);
+        if (pages.length > 1) label((index + 1) + ' / ' + pages.length, cv.own ? 1350 : 1514, 110, 22, colors.dim, 'right');
         if (!events.length) {
-            panel(cv, theme, 44, 151, 1512, 337);
-            label('За эту поездку записей нет', 800, 319, 36, theme.text, 'center');
+            label('За эту поездку записей нет', 800, 290, 36, colors.dim, 'center');
+        } else {
+            cv.line(56, 176, 1544, 176, 1, colors.line);
+            label('Время', 56, 210, 22, colors.dim);
+            label('Камера', 231, 210, 22, colors.dim);
+            label('Скорость', 1060, 210, 22, colors.dim, 'right');
+            label('Лимит', 1240, 210, 22, colors.dim, 'right');
+            label('Превышение', 1500, 210, 22, colors.dim, 'right', 244);
         }
         events.forEach((entry, row) => {
-            const y = 211 + row * 108;
-            const source = entry.source === 'route' || entry.source === 'horizon' ? 'дорога BMW' : 'по курсу';
+            const start = 226 + row * 77, y = start + 46;
             const excess = entry.speed - entry.limit;
-            panel(cv, theme, 44, y - 59, 1512, 98);
-            label(stamp(entry.time, false), 74, y - 5, 28, '#82d7ef');
-            label(cameraLabel(entry.type), 203, y - 7, 33, theme.text);
-            label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + translate(source), 203, y + 22, 23, theme.dim);
-            const speed = formatSpeed(entry.speed, units, 1);
-            const measured = entry.average ? translate('Средняя {0}', speed) : speed;
-            label(measured, 1252, y - 7, 32, theme.text, 'right');
-            label(translate('Лимит {0}', formatSpeed(entry.limit, units)), 1252, y + 22, 23, theme.dim, 'right');
-            cv.roundRect(1280, y - 36, 216, 53, 12, '#382b21');
+            cv.line(56, start, 1544, start, 1, colors.line);
+            label(stamp(entry.time, false), 56, y, 27, colors.dim);
+            label(cameraLabel(entry.type), 231, y, 32, colors.text, 'left', 620);
+            label(formatSpeed(entry.speed, units, 1), 1060, y, 29, colors.text, 'right', 200);
+            label(formatSpeed(entry.limit, units), 1240, y, 26, colors.dim, 'right', 172);
             const difference = speedValue(excess, units) < 0.05 ?
                 '<' + decimal(0.1) + ' ' + speedUnit(units) : '+' + formatSpeed(excess, units, 1);
-            label(difference, 1388, y - 2, 28, '#ffc383', 'center');
+            label(difference, 1500, y, 29, colors.warning, 'right', 239);
             if (openPass && typeof cv.target === 'function') {
-                cv.polyline([[1517, y - 20], [1528, y - 9], [1517, y + 2]], 2, theme.dim);
-                cv.target(44, y - 59, 1512, 98, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 22);
+                chevron(cv, 1532, y - 10, colors.dim);
+                cv.target(54, start + 3, 1491, 71, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 3);
             }
         });
+        if (events.length) cv.line(56, 226 + events.length * 77, 1544, 226 + events.length * 77, 1, colors.line);
     }
     return { canvas: cv, page: index, pages: pages.length, entries: selected ? selected.events : [] };
 }
 
 function drawPass(ctx, entry, units) {
-    const t = ctx.theme();
+    const t = colors;
     const cv = ctx.canvas(1600, 520).clear(t.bg);
     const label = (value, x, y, size, colour, align = 'left') =>
         cv.text(translate(value), x, y, size, colour, { align, literal: true });
     if (!entry) {
-        panel(cv, t, 44, 50, 1512, 438);
         label('Выберите проезд камеры в журнале', 800, 270, 36, t.text, 'center');
         return cv;
     }
@@ -84,23 +81,25 @@ function drawPass(ctx, entry, units) {
     label(cameraLabel(entry.type), 70, 69, 40, t.text);
     label(stamp(entry.time, true) + ' · ' + translate(entry.average ? 'Средняя {0}' : 'Оценка {0}',
         formatSpeed(entry.speed, units, 1)) + ' · ' + translate('Лимит {0}', formatSpeed(entry.limit, units)), 70, 111, 27, t.dim);
-    label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5), 1520, 69, 24, t.dim, 'right');
+    const source = entry.source === 'route' || entry.source === 'horizon' ? 'дорога BMW' : 'по курсу';
+    label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + ' · ' + translate(source), 1356, 111, 21, t.dim, 'right');
     const detail = entry.analysis;
     if (!detail) {
-        panel(cv, t, 44, 143, 1512, 345);
+        cv.line(70, 145, 1530, 145, 1, t.line);
         label('Для этой записи доступна только сводка', 70, 202, 34, t.text);
         label('График и схема сохраняются для новых проездов с телеметрией.', 70, 249, 26, t.dim);
         return cv;
     }
 
-    panel(cv, t, 44, 133, 893, 367);
-    panel(cv, t, 956, 133, 600, 367);
+    cv.line(70, 143, 1530, 143, 1, t.line);
+    cv.fillRect(70, 192, 861, 256, t.surface);
+    cv.fillRect(974, 192, 553, 256, t.surface);
     const plot = { x: 130, y: 202, w: 775, h: 205 };
     const data = (Array.isArray(detail.speed) ? detail.speed : []).filter((p) => Array.isArray(p) &&
         Number.isFinite(p[0]) && Math.abs(p[0]) <= CLIP_MS && Number.isFinite(p[1]) && p[1] >= 0)
         .map(([at, speed]) => [at, speedValue(speed, units)]);
-    const grid = withAlpha(t.dim, 0.26);
-    const accent = '#82d7ef', warning = '#ffc383';
+    const grid = t.line;
+    const accent = t.text, warning = t.limit;
     const x = (ms) => plot.x + (ms + CLIP_MS) * plot.w / (2 * CLIP_MS);
     label(translate('Скорость, {0}', speedUnit(units)), 70, 177, 29, t.text);
     if (!detail.complete) label('Неполное окно записи', plot.x + plot.w, 177, 22, t.dim, 'right');
@@ -137,7 +136,6 @@ function drawPass(ctx, entry, units) {
 
     const map = { x: 985, y: 198, w: 542, h: 246 };
     label('Схема проезда', map.x, 177, 29, t.text);
-    cv.roundRect(map.x, map.y, map.w, map.h, 12, withAlpha(t.dim, 0.09));
     const validCoordinates = (p, index) => Array.isArray(p) &&
         Number.isFinite(p[index]) && Number.isFinite(p[index + 1]);
     const road = (Array.isArray(detail.road) ? detail.road : []).filter((p) => validCoordinates(p, 0))
@@ -153,21 +151,21 @@ function drawPass(ctx, entry, units) {
         map.x + map.w / 2 + (p.x - (minX + maxX) / 2) * scale,
         map.y + map.h / 2 - (p.y - (minY + maxY) / 2) * scale,
     ];
-    if (road.length > 1) cv.polyline(road.map(move), 6, '#526b82');
+    if (road.length > 1) cv.polyline(road.map(move), 7, t.road);
     const trackPixels = track.map(move);
     for (let i = 0; i < trackPixels.length; i++) {
         const [px, py] = trackPixels[i];
         if (i > 0 && positions[i][0] - positions[i - 1][0] <= 2500) {
             const [prevX, prevY] = trackPixels[i - 1];
-            cv.line(prevX, prevY, px, py, 3.5, accent);
+            cv.line(prevX, prevY, px, py, 3, t.trace);
         }
-        cv.circle(px, py, i === trackPixels.length - 1 ? 4 : 2, accent);
+        cv.circle(px, py, i === trackPixels.length - 1 ? 4 : 2, t.trace);
     }
     const marker = move({ x: 0, y: 0 });
     cv.arc(marker[0], marker[1], 6.5, 9.5, 0, 360, warning);
     const legends = [['Камера', warning]];
-    if (track.length) legends.push(['Запись GPS', accent]);
-    if (road.length > 1) legends.push(['Дорога BMW', '#728aa1']);
+    if (track.length) legends.push(['Запись GPS', t.trace]);
+    if (road.length > 1) legends.push(['Дорога BMW', t.road]);
     legends.forEach(([text, color], i) => {
         const left = map.x + i * 165;
         cv.circle(left + 6, 472, 4, color);

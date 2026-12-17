@@ -1,0 +1,163 @@
+diff --git a/javascript/kit/gauges.js b/javascript/kit/gauges.js
+index 336d46d..fa0aa1a 100644
+--- a/javascript/kit/gauges.js
++++ b/javascript/kit/gauges.js
+@@ -72,13 +72,6 @@ function halo(cv, x, y, w, h, r, c, a, spread) {
+ }
+ /** A rounded box lit from below: colour c rising from alpha a0 at the top to a1 at the bottom. */
+ function litUp(cv, x, y, w, h, r, c, a0, a1) { cv.card(x, y, w, h, r, [[0, withAlpha(c, a0)], [1, withAlpha(c, a1)]]); }
+-/** The selected tab: lit from below, its line under the name glowing. */
+-function tabLit(cv, S, x, y, w, h, lw, lh, ly) {
+-    litUp(cv, x + 1, y + 6, w - 2, h - 8, 6, S, 0, 0.3);
+-    halo(cv, x + w / 2 - lw / 2, ly, lw, lh, lh / 2, S, 0.5, 8);
+-    cv.roundRect(x + w / 2 - lw / 2, ly, lw, lh, lh / 2, S);
+-}
+-
+ const isNum = (x) => typeof x === 'number' && isFinite(x);
+ const fmt = (v, d) => (isNum(v) ? v.toFixed(d || 0) : '--');
+ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+@@ -721,7 +714,7 @@ function tabWidths(cv, names, size, opt, min, pad, room, pad0) {
+ function frame(cv, t, tabs, sel, badges) {
+     badges = (badges || []).filter(Boolean).map((b) => Object.assign({}, b, { text: nameCase(b.text) }));
+     if (cv.chrome) { cv.chrome.tabs = { tabs: tabs || [], sel, badges }; return; }
+-    const W = cv.w, S = t.sel || t.accent;
++    const W = cv.w;
+     cv.fillRect(0, 0, W, BAR_H, t.bg);
+     cv.fillRect(0, 0, W, BAR_H, withAlpha('#ffffff', 0.07));
+     cv.fillRect(0, BAR_H - 1, W, 1, withAlpha('#ffffff', 0.18));
+@@ -735,7 +728,7 @@ function frame(cv, t, tabs, sel, badges) {
+     labels.forEach((label, i) => {
+         const tw = widths[i], on = i === sel;
+         cv.tabRects.push({ i, x, y: 0, w: tw, h: BAR_H });
+-        if (on) tabLit(cv, S, x, 0, tw, BAR_H, 32, 3, BAR_H - 7);
++        if (on) cv.fillRect(x + tw / 2 - 20, BAR_H - 3, 40, 2, t.text);
+         cv.text(label, x + tw / 2, 25, 22, on ? t.text : t.dim, opt);
+         if (i < tabs.length - 1) cv.fillRect(x + tw, 9, 1, BAR_H - 18, withAlpha('#ffffff', 0.12));
+         x += tw;
+@@ -766,7 +759,7 @@ function badgeRow(cv, t, xr, y, h, size, badges) {
+  */
+ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
+     if (compact) return headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges);
+-    const S = t.sel || t.accent, opt = Object.assign({ align: 'center' }, LABEL);
++    const opt = Object.assign({ align: 'center' }, LABEL);
+     cv.fillRect(x, y, w, h, t.bg);
+     // flat: plain, to match the HMI's own black strip next to it
+     if (!flat) cv.gradientRect(x, y, w, h, [[0, withAlpha('#ffffff', 0.02)], [1, withAlpha('#ffffff', 0.08)]]);
+@@ -786,7 +779,7 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
+         const on = i === sel, bw = tw[i];
+         if (tx + bw > right) return;
+         cv.tabRects.push({ i, x: tx, y, w: bw, h });
+-        if (on) tabLit(cv, S, tx, y, bw, h, 36, 4, y + h - 10);
++        if (on) cv.fillRect(tx + bw / 2 - 20, y + h - 3, 40, 2, t.text);
+         cv.text(n, tx + bw / 2, y + h / 2 + 8, 23, on ? t.text : t.dim, opt);
+         if (i < names.length - 1) cv.fillRect(tx + bw, y + h * 0.28, 1, h * 0.44, withAlpha('#ffffff', 0.14));
+         tx += bw;
+@@ -794,7 +787,7 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
+ }
+
+ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
+-    const S = t.sel || t.accent, opt = Object.assign({ align: 'center' }, LABEL);
++    const opt = Object.assign({ align: 'center' }, LABEL);
+     const bopt = opt;
+     const names = (tabs || []).map((n) => labelText(n));
+     const bh = 30, bsize = 17;
+@@ -822,7 +815,7 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
+         const on = i === sel, bw = tw[i];
+         if (tx + bw > x + room) return;
+         cv.tabRects.push({ i, x: tx, y, w: bw, h });
+-        if (on) tabLit(cv, S, tx, y, bw, h, 32, 3, y + h - 9);
++        if (on) cv.fillRect(tx + bw / 2 - 20, y + h - 3, 40, 2, t.text);
+         cv.text(n, tx + bw / 2, y + h / 2 + 7, 21, on ? t.text : t.dim, opt);
+         if (i < names.length - 1) cv.fillRect(tx + bw, y + h * 0.3, 1, h * 0.4, withAlpha('#ffffff', 0.14));
+         tx += bw;
+@@ -838,15 +831,16 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
+  */
+ function menuBar(cv, t, x, y, w, h, buttons, focus, variant, flash) {
+     const std = variant === 'standard', u = h / (std ? 120 : 48);
+-    const sel = t.sel || t.accent;
++    const sel = t.instrument ? t.text : t.sel || t.accent;
+     cv.fillRect(x, y, w, h, t.bg);
+-    cv.gradientRect(x, y, w, h, [[0, withAlpha('#ffffff', 0.09)], [1, withAlpha('#ffffff', 0.03)]]);
++    if (!t.instrument) cv.gradientRect(x, y, w, h, [[0, withAlpha('#ffffff', 0.09)], [1, withAlpha('#ffffff', 0.03)]]);
+     cv.fillRect(x, y, w, Math.max(1, 2 * u), withAlpha('#ffffff', 0.2));
+     const size = (std ? 30 : 22) * u;
+     buttons.forEach((b, i) => {
+         const on = i === focus, hit = i === flash;
+         if (on || hit) {
+-            cv.gradientRect(b.x, y, b.w, h, [[0, withAlpha(sel, hit ? 0.5 : 0.08)], [1, withAlpha(sel, hit ? 0.7 : 0.4)]]);
++            if (t.instrument) cv.fillRect(b.x, y, b.w, h, withAlpha(sel, hit ? 0.17 : 0.08));
++            else cv.gradientRect(b.x, y, b.w, h, [[0, withAlpha(sel, hit ? 0.5 : 0.08)], [1, withAlpha(sel, hit ? 0.7 : 0.4)]]);
+             cv.fillRect(b.x, y + h - 4 * u, b.w, 4 * u, sel);
+         }
+         const label = std ? String(b.label) : labelText(b.label);
+diff --git a/javascript/kit/mgu.js b/javascript/kit/mgu.js
+index ac2d208..f70b48f 100644
+--- a/javascript/kit/mgu.js
++++ b/javascript/kit/mgu.js
+@@ -22,6 +22,7 @@ const fs = require('fs');
+ const path = require('path');
+ const { OnlineApp, logging } = require('oap-sdk');
+ const themes = require('./themes');
++const { theme: instrumentTheme } = require('../instrument-ui');
+ const { Display } = require('./display');
+ const { HmiText } = require('./hmi-text');
+ const { getLanguage, t } = require('./i18n');
+@@ -656,7 +657,7 @@ function wireSettings(ctx) {
+     // else the HMI's settings screen. The HMI's screen shows the values chosen in either.
+     settings.onChange(() => { if (!ctx.display.sheet) refresh(); });
+     if (ui.comp('BTN_SETTINGS')) {
+-        ui.onClick('BTN_SETTINGS', () => {
++        ctx.openKitSettings = () => {
+             const d = ctx.display;
+             if (d.sheet && d.sheet.settings) { d.closeSheet(); return null; }
+             // every app's last row: its log as QR codes (qrlog.js), for an issue sent without SSH
+@@ -668,7 +669,9 @@ function wireSettings(ctx) {
+             sh.onClose = () => refresh();
+             if (d.openSheet(sh)) return null;
+             return refresh().then(() => ui.open('SETTINGS'));
+-        });
++        };
++        ui.onClick('BTN_SETTINGS', () => ctx.openAppSettings && ctx.display.own() ?
++            ctx.openAppSettings() : ctx.openKitSettings());
+     }
+     ctx.refreshSettings = refresh;
+     return refresh();
+@@ -764,7 +767,8 @@ async function runInner(impl) {
+     let canDraw = null;
+     const drawReady = new Promise((res) => { canDraw = res; });
+     const ui = new Ui(app);
+-    const display = new Display(ui, log, SPEC, settings, () => themes.theme(settings.get('theme')));
++    const theme = () => instrumentTheme(themes.theme(settings.get('theme')));
++    const display = new Display(ui, log, SPEC, settings, theme);
+     ui.display = display;
+     const ctx = {
+         app, ui, settings, log, spec: SPEC, dataDir: DATA_DIR, display, widget, background,
+@@ -775,7 +779,7 @@ async function runInner(impl) {
+          * and sends nothing more until fn(false).
+          */
+         onPanic,
+-        theme: () => themes.theme(settings.get('theme')),
++        theme,
+         /**
+          * controller.grab(true): the iDrive controller's knob, press and tilt go to this app only
+          * (the HMI stops moving its focus or opening its menus); BACK, MENU and the touchscreen
+diff --git a/javascript/kit/sheet.js b/javascript/kit/sheet.js
+index 7884e6c..18be771 100644
+--- a/javascript/kit/sheet.js
++++ b/javascript/kit/sheet.js
+@@ -74,8 +74,13 @@ function list(r, t, key, rows, focus, y0, controller) {
+         const y = y0 + i * (ROW_H + GAP) - sy;
+         if (y + ROW_H < y0 || y > bottom) return;
+         const x = 40, w = W - 80, on = i === focus && controller;
+-        r.roundRect(x, y, w, ROW_H, 14, on ? withAlpha(S, 0.22) : withAlpha('#ffffff', 0.05));
+-        if (on) r.strokeRoundRect(x, y, w, ROW_H, 14, 2, S);
++        if (t.instrument) {
++            r.fillRect(x, y, w, 1, t.line);
++            if (on) r.fillRect(x, y + 1, w, ROW_H - 1, withAlpha(S, 0.32));
++        } else {
++            r.roundRect(x, y, w, ROW_H, 14, on ? withAlpha(S, 0.22) : withAlpha('#ffffff', 0.05));
++            if (on) r.strokeRoundRect(x, y, w, ROW_H, 14, 2, S);
++        }
+         const cy = y + ROW_H / 2;
+         let right = x + w - 28;
+         if (row.kind === 'toggle') { toggle(r, t, right - 76, cy - 19, row.on); right -= 100; } else if (row.kind === 'more') { chevron(r, t, right - 9, cy, t.dim); right -= 34; } else if (row.kind === 'radio') {

@@ -12,6 +12,7 @@ const { BmwHorizon } = require('./bmw-horizon');
 const { TripJournal } = require('./trip-journal');
 const { drawJournal, drawPass } = require('./journal-view');
 const { drawOverview } = require('./app-view');
+const { drawSettings } = require('./settings-view');
 const { conditionOf } = require('./kit/car');
 const { HMI_CONTEXT, setDisplayLanguage, language, t } = require('./localization');
 const { bmwUnit, displayUnits } = require('./units');
@@ -264,8 +265,9 @@ mgu.run({
         // The desktop preview only calls start. The MGU supplies the running background.
         const bg = Object.prototype.hasOwnProperty.call(ctx, 'background') ? ctx.background : background(ctx, true);
         const tabs = ['Обзор', 'Журнал'];
-        const actions = { overview: 'Показать пример', journal: 'Разбор', pass: 'К журналу' };
+        const actions = { overview: 'Показать пример', journal: 'Разбор', pass: 'К журналу', settings: 'Назад' };
         let page = 'overview', journalPage = 0, journalPages = 0;
+        let lastPage = 'overview', diagnostics = false;
         let visibleEntries = [], selectedPass = null, entries = [], passIndex = -1;
         let barState = '', barLanguage;
 
@@ -294,6 +296,13 @@ mgu.run({
             : page === 'pass' && passIndex >= 0 && passIndex + by >= 0 && passIndex + by < entries.length;
         function canvasForPage() {
             const units = bg && bg.units ? bg.units() : displayUnits(settings);
+            const state = bg ? bg.view() : {};
+            if (page === 'settings') {
+                return drawSettings(ctx, diagnostics, render, () => {
+                    diagnostics = !diagnostics;
+                    return render();
+                }, state, bg && bg.database);
+            }
             if (page === 'journal') {
                 const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass, units);
                 journalPage = result.page;
@@ -307,14 +316,15 @@ mgu.run({
                 passIndex = entries.indexOf(selectedPass);
                 return drawPass(ctx, selectedPass, units);
             }
-            return drawOverview(ctx, bg ? bg.view() : {}, bg && bg.database, settings.get('hud') === true, units);
+            return drawOverview(ctx, state, bg && bg.database, settings.get('hud') === true, units);
         }
 
         const render = () => {
+            if (page === 'settings' && ctx.display && !ctx.display.ownable()) page = lastPage;
             const cv = canvasForPage();
             const theme = ctx.theme();
             const overview = page === 'overview';
-            frame(cv, theme, tabs.map((tab) => t(tab)), overview ? 0 : 1);
+            frame(cv, theme, tabs.map((tab) => t(tab)), overview ? 0 : page === 'settings' ? 2 : 1);
             if (cv.own && (canStep(-1) || canStep(1))) {
                 button(cv, theme, 1400, 83, 60, 42, '<', () => step(-1), { busy: !canStep(-1) });
                 button(cv, theme, 1472, 83, 60, 42, '>', () => step(1), { busy: !canStep(1) });
@@ -338,6 +348,7 @@ mgu.run({
             return ui.image('MAIN_GFX', cv);
         };
         ui.onClick('BTN_ACTION', () => {
+            if (page === 'settings') { page = lastPage; return render(); }
             if (page === 'journal') return openPass(visibleEntries[0]);
             if (page === 'pass') return select(1);
             if (bg) bg.demo();
@@ -346,6 +357,14 @@ mgu.run({
         ui.onClick('BTN_SECTION', () => select(page === 'overview' ? 1 : 0));
         ui.onClick('BTN_PREV', () => step(-1));
         ui.onClick('BTN_PAGE', () => step(1));
+        ctx.openAppSettings = () => {
+            if (page !== 'settings') {
+                lastPage = page;
+                diagnostics = false;
+                page = 'settings';
+            }
+            return render();
+        };
         ctx.onTab(select);
         ctx.hideButton('BTN_SECTION');
         ctx.loop('MAIN', 4, render);

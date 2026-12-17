@@ -119,8 +119,8 @@ def stage_app_kit(work, app_kit, camera_pack, spec):
         cwd=work,
     )
     package = work / "dist" / APP.name / "source"
-    run("git", "apply", "--directory=" + package.relative_to(work).as_posix(),
-        ROOT / "tools" / "app-kit-locales.patch", cwd=work)
+    for patch in ("app-kit-locales.patch", "app-kit-instrument.patch"):
+        run("git", "apply", "--directory=" + package.relative_to(work).as_posix(), ROOT / "tools" / patch, cwd=work)
     shutil.copyfile(work / "LICENSE", package / "LICENSE-App-Kit")
     shutil.copyfile(ROOT / "data" / "MAPATLAS.md", package / "MAPATLAS.md")
     for file in (ROOT / "data" / "fonts").iterdir():
