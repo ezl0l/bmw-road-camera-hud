@@ -2,13 +2,18 @@
   "id": "neoline_hud",
   "title": "Дорожные камеры",
   "description": "Предупреждения о дорожных камерах на проекции BMW",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "vendor": "custom",
   "loggingId": "OACM",
   "iconGlyph": "CAM",
   "autostart": true,
   "mguHmi": ["ID7"],
   "signals": {
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "following the display language",
+      "_instances": "HMI_CID",
+      "currentDisplayLanguage": "rs"
+    },
     "de.bmw.infotainment.navigation.positioning.Positioning": {
       "_instances": "Main_Instance",
       "currentLocation": "rs",

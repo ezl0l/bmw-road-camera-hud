@@ -2,6 +2,7 @@
 
 const { withAlpha } = require('./kit/canvas');
 const { cardText } = require('./hud-card');
+const { t: translate } = require('./localization');
 
 const BLUE = '#82d7ef';
 const AMBER = '#ffc383';
@@ -25,7 +26,7 @@ function drawOverview(ctx, state, db, hud) {
     const t = ctx.theme();
     const cv = ctx.canvas(1600, 520).clear(t.bg);
     const label = (value, x, y, size, colour, font = 'label', align = 'left') =>
-        cv.text(value, x, y, size, colour, { font, align, literal: true });
+        cv.text(translate(value), x, y, size, colour, { font, align, literal: true });
 
     panel(cv, t, 44, 50, 520, 438);
     panel(cv, t, 588, 50, 968, 438, true);
@@ -48,10 +49,12 @@ function drawOverview(ctx, state, db, hud) {
     label('База камер', 80, 351, 26, t.dim);
     if (db) {
         const total = String(db.size).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-        const date = db.date ? db.date.split('-').reverse().join('.') : '';
+        const snapshot = (db.mapatlas || db).date;
+        const date = snapshot ? snapshot.split('-').reverse().join('.') : '';
         label(total, 80, 415, 57, t.text, 'bold');
         label('записей', 80, 452, 24, t.dim);
-        if (date) label(date, 528, 452, 23, t.dim, 'label', 'right');
+        if (date) label(date, 528, db.mapatlas ? 413 : 452, 23, t.dim, 'label', 'right');
+        if (db.mapatlas) label('MapAtlas / MapMetrics', 528, 452, 23, t.dim, 'label', 'right');
     } else {
         label('Добавьте camera_data.pack', 80, 405, 28, t.text, 'bold');
         label('в каталог данных приложения', 80, 446, 24, t.dim);
@@ -92,7 +95,8 @@ function drawOverview(ctx, state, db, hud) {
         label('Впереди', 636, 111, 28, BLUE, 'bold');
         const idle = !db ? 'База недоступна' : state.paused ? 'Мониторинг на паузе' :
             !hud ? 'Оповещения выключены' : !state.fix ? 'Ожидание позиции' : 'Камер впереди нет';
-        label(idle, 636, 243, 50, t.text, 'bold');
+        const idleWidth = cv.textWidth(translate(idle), 50, { font: 'bold', literal: true });
+        label(idle, 636, 243, idleWidth > 570 ? 50 * 570 / idleWidth : 50, t.text, 'bold');
         for (const radius of [67, 94, 122]) {
             cv.arc(1352, 266, radius, radius + 1.5, 0, 360, withAlpha(BLUE, 0.21));
         }

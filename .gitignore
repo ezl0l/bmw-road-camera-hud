@@ -2,6 +2,7 @@
 __pycache__/
 *.pack
 !/data/camera_data.pack
+!/data/mapatlas_data.pack
 *.mgu
 *.tgz
 *.ndjson

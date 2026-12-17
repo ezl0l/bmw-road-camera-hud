@@ -6,13 +6,14 @@ const mgu = require('./kit/mgu');
 const { Canvas } = require('./kit/canvas');
 const { button, frame } = require('./kit/gauges');
 const pack = require('./kit/pack');
-const { CameraDatabase, CameraWarnings, MAX_GAP } = require('./cameras');
+const { CameraDatabase, CameraSources, CameraWarnings, MAX_GAP } = require('./cameras');
 const { BmwRoute } = require('./bmw-route');
 const { BmwHorizon } = require('./bmw-horizon');
 const { TripJournal } = require('./trip-journal');
 const { drawJournal, drawPass } = require('./journal-view');
 const { drawOverview } = require('./app-view');
 const { conditionOf } = require('./kit/car');
+const { HMI_CONTEXT, setDisplayLanguage, language, t } = require('./localization');
 const { ClusterRender } = require('./cluster_render_client');
 const { cardText, drawCard, hudPosition } = require('./hud-card');
 
@@ -52,15 +53,14 @@ function position(payload, at) {
     };
 }
 
-function loadDatabase(dataDir, log) {
-    const folders = dataDir ? [dataDir, __dirname] : [__dirname];
+function loadPack(name, folders, log) {
     for (const folder of folders) {
-        const base = path.join(folder, 'camera_data');
+        const base = path.join(folder, name);
         if (!fs.existsSync(base + '.pack') && !fs.existsSync(path.join(base, 'database.json'))) continue;
         try {
             return new CameraDatabase(pack.open(base).json('database.json'));
         } catch (error) {
-            log.warn('camera database: ' + error.message);
+            log.warn(name + ': ' + error.message);
         }
     }
     return null;
@@ -68,7 +68,10 @@ function loadDatabase(dataDir, log) {
 
 function background(bg, preview) {
     const { log, settings, signals } = bg;
-    const database = loadDatabase(!preview && bg.dataDir, log);
+    const folders = !preview && bg.dataDir ? [bg.dataDir, __dirname] : [__dirname];
+    const primary = loadPack('camera_data', folders, log);
+    const mapatlas = loadPack('mapatlas_data', [__dirname], log);
+    const database = mapatlas ? new CameraSources(primary, mapatlas) : primary;
     const journal = new TripJournal(!preview && bg.dataDir ? bg.dataDir : null, log);
     const tracker = database && new CameraWarnings(database, (event, geometry) => {
         if (settings.get('tripLog') === true)
@@ -149,6 +152,9 @@ function background(bg, preview) {
     const watch = (iface, instance, handlers, options) => signals.watch(iface, instance, handlers, log, options);
 
     if (!preview) {
+        watch(HMI_CONTEXT, 'HMI_CID', {
+            currentDisplayLanguage: setDisplayLanguage,
+        }).catch((error) => log.warn('display language: ' + error));
         watch(NAV, 'Main_Instance', {
             currentLocation: (data) => { match = position(data, mono()); },
             rawPositionData: (data) => { raw = position(data, mono()); },
@@ -242,7 +248,7 @@ mgu.run({
         const actions = { overview: 'Показать пример', journal: 'Разбор', pass: 'К журналу' };
         let page = 'overview', journalPage = 0, journalPages = 0;
         let visibleEntries = [], selectedPass = null, entries = [], passIndex = -1;
-        let barState = '';
+        let barState = '', barLanguage;
 
         const openPass = (entry) => {
             if (!entry) return;
@@ -288,17 +294,24 @@ mgu.run({
             const cv = canvasForPage();
             const theme = ctx.theme();
             const overview = page === 'overview';
-            frame(cv, theme, tabs, overview ? 0 : 1);
+            frame(cv, theme, tabs.map((tab) => t(tab)), overview ? 0 : 1);
             if (cv.own && (canStep(-1) || canStep(1))) {
                 button(cv, theme, 1400, 83, 60, 42, '<', () => step(-1), { busy: !canStep(-1) });
                 button(cv, theme, 1472, 83, 60, 42, '>', () => step(1), { busy: !canStep(1) });
             }
             const kitBar = ctx.display ? ctx.display.ownable() : !!cv.own;
             const nextBarState = [page, kitBar, canStep(-1), canStep(1)].join('/');
-            if (nextBarState !== barState) {
+            if (nextBarState !== barState || barLanguage !== language()) {
+                if (barLanguage !== language()) {
+                    barLanguage = language();
+                    if (ctx.refreshSettings) ctx.refreshSettings().catch((error) => ctx.log.warn('settings language: ' + error));
+                }
                 barState = nextBarState;
-                ui.text('BTN_ACTION', actions[page]);
-                ui.text('BTN_SECTION', overview ? 'Журнал камер' : 'Обзор');
+                ui.text('BTN_ACTION', t(actions[page]));
+                ui.text('BTN_SECTION', overview ? t('Журнал камер') : t('Обзор'));
+                ui.text('BTN_PREV', t('Новее'));
+                ui.text('BTN_PAGE', t('Раньше'));
+                ui.text('BTN_SETTINGS', t('Настройки'));
                 ui.visible('BTN_PREV', !kitBar && canStep(-1));
                 ui.visible('BTN_PAGE', !kitBar && canStep(1));
             }

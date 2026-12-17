@@ -1,0 +1,78 @@
+--- a/javascript/kit/fonts.js
++++ b/javascript/kit/fonts.js
+@@ -30,6 +30,7 @@
+     if (text && /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff]/.test(text)) name = 'korean';
+     else if (text && /[\u3000-\u9fff\uff00-\uffef]/.test(text)) name = 'cjk';
+     else if (text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
++    else if (text && /[\u00c0-\u00ff\u0152\u0153\u0178\u2019\u2212]/.test(text)) name = 'latin_extended';
+     const fam = family(name) || family('label');
+     if (!fam) return null;
+     let best = null;
+--- a/javascript/kit/i18n.js
++++ b/javascript/kit/i18n.js
+@@ -1,11 +1,12 @@
+ 'use strict';
+ // Local display translation only. Never use this on signal names, IDs or stored settings.
+ const locale = require('./locale.json');
++const appLocale = require('../localization');
+ const dict = locale.strings || {};
+ const language = locale.language || 'en';
+ const localizedValues = new Set(Object.values(dict));
+ const cache = new Map();
+-function getLanguage() { return language; }
++function getLanguage() { return appLocale.language(); }
+ // Plural forms live in the locale catalogs: "fault|faults<TAB>ошибка|ошибки|ошибок".
+ // The key is the English text for 1 and for many, exactly as English shows it (both the same
+ // when English does not change, e.g. "items|items"). Without a row the English form is returned
+@@ -49,6 +50,7 @@
+ const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi');
+ function t(value) {
+     const s = String(value == null ? '' : value);
++    if (appLocale.language() !== 'ru') return appLocale.t(s);
+     if (language === 'en') return s;
+     if (!/[A-Za-z]/.test(s)) return s; // numeric telemetry / already translated labels: hot path
+     if (s.trim() === 'rpm') return s; // preserve the physical unit; uppercase RPM headings may translate
+--- a/javascript/kit/mgu.js
++++ b/javascript/kit/mgu.js
+@@ -24,7 +24,7 @@
+ const themes = require('./themes');
+ const { Display } = require('./display');
+ const { HmiText } = require('./hmi-text');
+-const { getLanguage } = require('./i18n');
++const { getLanguage, t } = require('./i18n');
+ const { listSheet } = require('./sheet');
+ const { qrLogSheet } = require('./qrlog');
+ const { SafeBoot, settingNamed } = require('./safeboot');
+@@ -637,10 +637,10 @@
+         if (!ui.comp(comp)) return null;
+         // one another setting offers it ("when"): shown or not as that one is
+         if (s.when) ui.visible(comp, settings.shown(s));
+-        if (s.type === 'bool' && !ui.id8) return Promise.all([ui.text(comp, s.label), ui.checked(comp, !!settings.get(s.key))]);
++        if (s.type === 'bool' && !ui.id8) return Promise.all([ui.text(comp, t(s.label)), ui.checked(comp, !!settings.get(s.key))]);
+         if (values(s)) return ui.selected(comp, Math.max(0, values(s).indexOf(settings.get(s.key))));
+         // other types: two-row buttons in the wide settings state, label above, value below
+-        return ui.cells(comp, 0, { Text1stRow: s.label, Text2ndRow: settings.display(s.key) });
++        return ui.cells(comp, 0, { Text1stRow: t(s.label), Text2ndRow: settings.display(s.key) });
+     }));
+     schema.forEach((s) => {
+         const comp = 'SET_' + s.key.toUpperCase();
+@@ -670,6 +670,7 @@
+             return refresh().then(() => ui.open('SETTINGS'));
+         });
+     }
++    ctx.refreshSettings = refresh;
+     return refresh();
+ }
+
+--- a/javascript/kit/credits.js
++++ b/javascript/kit/credits.js
+@@ -3,7 +3,8 @@
+ // locale.json (build.py, from kit/localization/credit.<language>.json); other packages carry none.
+ const locale = require('./locale.json');
++const { getLanguage } = require('./i18n');
+ const CREDIT = typeof locale.credit === 'string' ? locale.credit : '';
+ function drawCredit(canvas, x, baseline) {
+-    if (!CREDIT) return;
++    if (!CREDIT || getLanguage() !== locale.language) return;
+     canvas.text(CREDIT, x, baseline, 12, '#ffffff40', { align: 'right', font: 'label' });
+ }

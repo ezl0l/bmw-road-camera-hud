@@ -1,5 +1,7 @@
 'use strict';
 
+const { t, cameraLabel, decimal } = require('./localization');
+
 const WIDTH = 200, BASE_HEIGHT = 82;
 const FLAG_SIZE = 13, FLAG_STEP = 15, MAX_FLAG_LINES = 3;
 const HEIGHT = BASE_HEIGHT + FLAG_STEP * MAX_FLAG_LINES;
@@ -22,13 +24,13 @@ const CENTER = { align: 'center', literal: true };
 function cardText(warning, flash) {
     const metres = Math.max(10, Math.round(warning.distance / 10) * 10);
     return {
-        label: warning.label,
+        label: cameraLabel(warning.label),
         limit: warning.limit > 0 ? String(warning.limit) : '',
         flash,
-        distance: metres < 1000 ? String(metres) : (metres / 1000).toFixed(1).replace('.', ','),
-        unit: metres < 1000 ? 'м' : 'км',
-        average: Number.isFinite(warning.average) ? 'Средняя ' + Math.round(warning.average) + ' км/ч' : '',
-        flags: CONTROL_FLAGS.filter(([bit]) => warning.flags & bit).map(([, label]) => label),
+        distance: metres < 1000 ? String(metres) : decimal((metres / 1000).toFixed(1)),
+        unit: t(metres < 1000 ? 'м' : 'км'),
+        average: Number.isFinite(warning.average) ? t('Средняя {0} км/ч', Math.round(warning.average)) : '',
+        flags: CONTROL_FLAGS.filter(([bit]) => warning.flags & bit).map(([, label]) => t(label)),
     };
 }
 
@@ -47,7 +49,13 @@ function wrapFlags(flags, fits) {
 function drawCard(cv, card, x, y, scale, alignBottom) {
     const right = WIDTH - 5;
     const measure = (value, size, opts) => cv.textWidth(value, size * scale, opts) / scale;
-    const flags = wrapFlags(card.flags, (line) => measure(line, FLAG_SIZE, RIGHT) <= right - 5);
+    let flagSize = FLAG_SIZE;
+    const fits = (line) => measure(line, flagSize, RIGHT) <= right - 5;
+    let flags = wrapFlags(card.flags, fits);
+    while (flags.length > MAX_FLAG_LINES && flagSize > 10) {
+        flagSize--;
+        flags = wrapFlags(card.flags, fits);
+    }
     const flagHeight = flags.length * FLAG_STEP;
     const top = alignBottom ? y + (HEIGHT - BASE_HEIGHT - flagHeight) * scale : y;
     const px = (value) => x + value * scale, py = (value) => top + value * scale;
@@ -62,7 +70,7 @@ function drawCard(cv, card, x, y, scale, alignBottom) {
     }
     const labelWidth = measure(card.label, 14, RIGHT);
     const labelSize = labelWidth > right - 26 ? Math.max(11, 14 * (right - 26) / labelWidth) : 14;
-    const label = measure(card.label, labelSize, RIGHT) > right - 24 ? 'Камера' : card.label;
+    const label = measure(card.label, labelSize, RIGHT) > right - 24 ? t('Камера') : card.label;
     const icon = right - measure(label, labelSize, RIGHT) - 19;
     cv.polyline([
         [px(icon + 1), py(53)], [px(icon + 1), py(45)], [px(icon + 5), py(45)],
@@ -71,7 +79,7 @@ function drawCard(cv, card, x, y, scale, alignBottom) {
     ], scale, WHITE);
     cv.arc(px(icon + 8), py(49), 1.5 * scale, 2.5 * scale, 0, 360, WHITE);
     text(label, right, 54, labelSize, WHITE, RIGHT);
-    flags.forEach((line, index) => text(line, right, 70 + index * FLAG_STEP, FLAG_SIZE, FLAG_TEXT, RIGHT));
+    flags.forEach((line, index) => text(line, right, 70 + index * FLAG_STEP, flagSize, FLAG_TEXT, RIGHT));
     if (card.average) text(card.average, right, 74 + flagHeight, 13, AMBER, RIGHT);
 }
 

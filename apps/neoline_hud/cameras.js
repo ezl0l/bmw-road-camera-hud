@@ -7,6 +7,8 @@ const RAD = Math.PI / 180;
 const MAX_ALERT = 2000;
 const MAX_GAP = 5000;
 const SECTION = 4;
+const MAPATLAS_SPOT = 240;
+const MAPATLAS_CORRIDOR = 242;
 const TURN_BACK = 105;
 const PASS_GAP = 3500;
 const PASS_SIDE = 18;
@@ -74,6 +76,30 @@ class CameraDatabase {
             if (crossesDateline || (lon >= lonMin && lon <= lonMax)) nearby.push(this.read(i));
         }
         return nearby;
+    }
+}
+
+class CameraSources {
+    constructor(primary, mapatlas) {
+        this.primary = primary;
+        this.mapatlas = mapatlas;
+        this.offset = primary ? primary.size : 0;
+        this.size = this.offset + mapatlas.size;
+    }
+
+    nearby(fix, radius) {
+        const primary = this.primary ? this.primary.nearby(fix, radius) : [];
+        const supplemental = [];
+        for (const point of this.mapatlas.nearby(fix, radius)) {
+            // Keep the original record when both sources locate the same type at the same coordinate.
+            if (primary.some(camera => camera.lat === point.lat && camera.lon === point.lon && (
+                (point.type === MAPATLAS_SPOT && camera.type !== SECTION && !OTHER_CONTROLS.has(camera.type)) ||
+                (point.type === MAPATLAS_CORRIDOR && camera.end)
+            ))) continue;
+            point.id += this.offset;
+            supplemental.push(point);
+        }
+        return primary.concat(supplemental);
     }
 }
 
@@ -283,4 +309,4 @@ class CameraWarnings {
     }
 }
 
-module.exports = { CameraDatabase, CameraWarnings, MAX_ALERT, MAX_GAP, RAD, alertDistance, angleDifference, headingMatches, local };
+module.exports = { CameraDatabase, CameraSources, CameraWarnings, MAX_ALERT, MAX_GAP, RAD, alertDistance, angleDifference, headingMatches, local };

@@ -45,6 +45,39 @@ def write_json(file, value):
     file.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def translations():
+    source = subprocess.check_output([
+        "node", "-e",
+        "const { LANGUAGES } = require(process.argv[1] + '/localization');"
+        "console.log(JSON.stringify({ languages: LANGUAGES, words: require(process.argv[1] + '/locales') }));",
+        str(APP),
+    ], text=True)
+    catalog = json.loads(source)
+    return {
+        language: {key: values[index] for key, values in catalog["words"].items()}
+        for index, language in enumerate(catalog["languages"])
+    }
+
+
+def localize_resources(package, locales):
+    root = package / "rhmiData" / "variantGroups" / "Common" / "texts"
+    russian = json.loads((root / "ru_RU.json").read_text(encoding="utf-8"))
+    files = set(root.glob("*.json")) | {root / "es_MX.json", root / "fr_CA.json"}
+    for file in sorted(files):
+        language = file.stem.split("_")[0]
+        if language == "ru":
+            continue
+        words = locales.get(language, locales["en"])
+        strings = {}
+        for key, value in russian.items():
+            number, sep, unit = value.partition(" ")
+            localized = value
+            if sep and number.isdigit() and unit in ("с", "км/ч"):
+                localized = number + " " + words[unit]
+            strings[key] = words.get(value, localized)
+        write_json(file, strings)
+
+
 def stage_app_kit(work, app_kit, camera_pack):
     run("git", "init", "--quiet", cwd=work)
     run("git", "fetch", "--quiet", "--depth=1", app_kit, APP_KIT_REVISION, cwd=work)
@@ -56,12 +89,16 @@ def stage_app_kit(work, app_kit, camera_pack):
         if file.suffix == ".js" or file.name == "app.json":
             shutil.copyfile(file, app / file.name)
     shutil.copyfile(camera_pack, app / "camera_data.pack")
+    shutil.copyfile(ROOT / "data" / "mapatlas_data.pack", app / "mapatlas_data.pack")
     run(
         "node", "-e",
         "const { CameraDatabase } = require('./apps/neoline_hud/cameras');"
-        "const data = require('./kit/runtime/pack').open('./apps/neoline_hud/camera_data');"
-        "if (!data.packed) throw Error('Invalid camera data pack');"
-        "new CameraDatabase(data.json('database.json'));",
+        "const pack = require('./kit/runtime/pack');"
+        "for (const name of ['camera_data', 'mapatlas_data']) {"
+        "const data = pack.open('./apps/neoline_hud/' + name);"
+        "if (!data.packed) throw Error('Invalid camera data pack: ' + name);"
+        "new CameraDatabase(data.json('database.json'));"
+        "}",
         cwd=work,
     )
     run(
@@ -71,7 +108,12 @@ def stage_app_kit(work, app_kit, camera_pack):
         cwd=work,
     )
     package = work / "dist" / APP.name / "source"
+    run("git", "apply", "--directory=" + package.relative_to(work).as_posix(),
+        ROOT / "tools" / "app-kit-locales.patch", cwd=work)
     shutil.copyfile(work / "LICENSE", package / "LICENSE-App-Kit")
+    shutil.copyfile(ROOT / "data" / "MAPATLAS.md", package / "MAPATLAS.md")
+    for file in (ROOT / "data" / "fonts").iterdir():
+        shutil.copyfile(file, package / "javascript" / "kit" / "fonts" / file.name)
     return package
 
 
@@ -98,6 +140,7 @@ def main():
     parser.add_argument("--app-kit", type=Path, help="use a local Git checkout of the pinned App Kit")
     args = parser.parse_args()
     spec = json.loads((APP / "app.json").read_text(encoding="utf-8"))
+    locales = translations()
     version = spec["version"]
     name = f"{spec['id']}@{version}.tgz"
     out = ROOT / "dist" / ("store" if args.public_release else "mgu-repo/bmw-road-camera-hud")
@@ -112,6 +155,7 @@ def main():
         data = json.loads(metadata.read_text(encoding="utf-8"))
         data["mguHmi"] = spec["mguHmi"]
         write_json(metadata, data)
+        localize_resources(package, locales)
         write_package(package, out / name)
 
     url = f"{RELEASES}/v{version}/{quote(name)}" if args.public_release else name
@@ -122,6 +166,10 @@ def main():
         "version": version,
         "title": spec["title"],
         "description": spec["description"],
+        "texts": {
+            language: {field: words[spec[field]] for field in ("title", "description")}
+            for language, words in locales.items()
+        },
         "requires": {"mgu-deploy": "0.7.11", "cluster-render": "0.4.0"},
         "mguHmi": spec["mguHmi"],
         "uninstallable": True,

@@ -58,27 +58,30 @@ def read_csv(source):
     return rows, labels
 
 
+def write_database(rows, labels, snapshot, destination):
+    encoded = base64.b64encode(b"".join(RECORD.pack(*row) for row in rows)).decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="road-camera-data-") as directory:
+        path = Path(directory)
+        (path / "database.json").write_text(json.dumps({
+            "version": 2, "date": snapshot.isoformat(), "count": len(rows),
+            "labels": labels, "records": encoded,
+        }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        # Pack only the data file. Create the finished pack outside the input directory.
+        with tempfile.TemporaryDirectory(prefix="road-camera-pack-") as output:
+            target = Path(output) / destination.name
+            pack_data.pack(directory, str(target))
+            temporary = destination.with_suffix(".tmp")
+            temporary.write_bytes(target.read_bytes())
+            temporary.replace(destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--date", required=True, type=date.fromisoformat, help="date of the camera database (YYYY-MM-DD)")
     args = parser.parse_args()
     rows, labels = read_csv(args.csv)
-    encoded = base64.b64encode(b"".join(RECORD.pack(*row) for row in rows)).decode("ascii")
-    with tempfile.TemporaryDirectory(prefix="road-camera-data-") as directory:
-        path = Path(directory)
-        (path / "database.json").write_text(json.dumps({
-            "version": 2, "date": args.date.isoformat(), "count": len(rows),
-            "labels": labels, "records": encoded,
-        }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        # Pack only the data file. Create the finished pack outside the input directory.
-        with tempfile.TemporaryDirectory(prefix="road-camera-pack-") as output:
-            target = Path(output) / "camera_data.pack"
-            pack_data.pack(directory, str(target))
-            destination = APP / "camera_data.pack"
-            temporary = destination.with_suffix(".tmp")
-            temporary.write_bytes(target.read_bytes())
-            temporary.replace(destination)
+    write_database(rows, labels, args.date, APP / "camera_data.pack")
     print(f"{len(rows):,} records, {sum(bool(r[2] or r[3]) for r in rows)} sections")
 
 

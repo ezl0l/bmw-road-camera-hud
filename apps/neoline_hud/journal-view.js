@@ -4,6 +4,7 @@ const { local } = require('./cameras');
 const { CLIP_MS } = require('./trip-journal');
 const { withAlpha } = require('./kit/canvas');
 const { panel } = require('./app-view');
+const { t: translate, cameraLabel, decimal } = require('./localization');
 
 const ROWS = 3;
 
@@ -13,8 +14,6 @@ function stamp(ms, full) {
     const time = pad(d.getHours()) + ':' + pad(d.getMinutes());
     return full ? pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + '  ' + time : time;
 }
-
-function speed(v) { return String(v).replace('.', ','); }
 
 function drawJournal(ctx, journal, page, openPass) {
     const theme = ctx.theme();
@@ -28,7 +27,7 @@ function drawJournal(ctx, journal, page, openPass) {
     }
     const index = Math.max(0, Math.min(page, pages.length - 1));
     const selected = pages[index];
-    const label = (value, x, y, size, colour, align) => cv.text(value, x, y, size, colour,
+    const label = (value, x, y, size, colour, align) => cv.text(translate(value), x, y, size, colour,
         { align: align || 'left', literal: true });
     if (!selected) {
         panel(cv, theme, 44, 50, 1512, 438);
@@ -38,7 +37,7 @@ function drawJournal(ctx, journal, page, openPass) {
     } else {
         const { trip, events } = selected;
         const name = journal.active === trip ? 'Текущая поездка' : 'Поездка';
-        label(name + '  ·  ' + stamp(trip.started, true), 68, 96, 38, theme.text);
+        label(translate(name) + '  ·  ' + stamp(trip.started, true), 68, 96, 38, theme.text);
         if (pages.length > 1) label((index + 1) + ' / ' + pages.length, cv.own ? 1368 : 1514, 109, 26, theme.dim, 'right');
         label('Проезды с вероятным превышением', 68, 132, 25, theme.dim);
         if (!events.length) {
@@ -51,13 +50,14 @@ function drawJournal(ctx, journal, page, openPass) {
             const excess = Math.round((entry.speed - entry.limit) * 10) / 10;
             panel(cv, theme, 44, y - 59, 1512, 98);
             label(stamp(entry.time, false), 74, y - 5, 28, '#82d7ef');
-            label(entry.type, 203, y - 7, 33, theme.text);
-            label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + source, 203, y + 22, 23, theme.dim);
-            const measured = (entry.average ? 'Средняя ' : '') + speed(entry.speed) + ' км/ч';
+            label(cameraLabel(entry.type), 203, y - 7, 33, theme.text);
+            label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + translate(source), 203, y + 22, 23, theme.dim);
+            const measured = entry.average ? translate('Средняя {0} км/ч', decimal(entry.speed)) :
+                decimal(entry.speed) + ' ' + translate('км/ч');
             label(measured, 1252, y - 7, 32, theme.text, 'right');
-            label('Лимит ' + entry.limit + ' км/ч', 1252, y + 22, 23, theme.dim, 'right');
+            label(translate('Лимит {0} км/ч', entry.limit), 1252, y + 22, 23, theme.dim, 'right');
             cv.roundRect(1280, y - 36, 216, 53, 12, '#382b21');
-            label('+' + speed(excess) + ' км/ч', 1388, y - 2, 28, '#ffc383', 'center');
+            label('+' + decimal(excess) + ' ' + translate('км/ч'), 1388, y - 2, 28, '#ffc383', 'center');
             if (openPass && typeof cv.target === 'function') {
                 cv.polyline([[1517, y - 20], [1528, y - 9], [1517, y + 2]], 2, theme.dim);
                 cv.target(44, y - 59, 1512, 98, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 22);
@@ -71,16 +71,16 @@ function drawPass(ctx, entry) {
     const t = ctx.theme();
     const cv = ctx.canvas(1600, 520).clear(t.bg);
     const label = (value, x, y, size, colour, align = 'left') =>
-        cv.text(value, x, y, size, colour, { align, literal: true });
+        cv.text(translate(value), x, y, size, colour, { align, literal: true });
     if (!entry) {
         panel(cv, t, 44, 50, 1512, 438);
         label('Выберите проезд камеры в журнале', 800, 270, 36, t.text, 'center');
         return cv;
     }
 
-    label(entry.type, 70, 69, 40, t.text);
-    label(stamp(entry.time, true) + ' · ' + (entry.average ? 'Средняя ' : 'Оценка ') +
-        speed(entry.speed) + ' км/ч · лимит ' + entry.limit, 70, 111, 27, t.dim);
+    label(cameraLabel(entry.type), 70, 69, 40, t.text);
+    label(stamp(entry.time, true) + ' · ' + translate(entry.average ? 'Средняя {0} км/ч' : 'Оценка {0} км/ч',
+        decimal(entry.speed)) + ' · ' + translate('Лимит {0} км/ч', entry.limit), 70, 111, 27, t.dim);
     label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5), 1520, 69, 24, t.dim, 'right');
     const detail = entry.analysis;
     if (!detail) {

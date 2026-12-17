@@ -6,11 +6,12 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
 const app = path.resolve(__dirname, '../../dist/neoline_hud/source/javascript');
-const { CameraDatabase, CameraWarnings } = require(path.join(app, 'cameras'));
+const { CameraDatabase, CameraSources, CameraWarnings } = require(path.join(app, 'cameras'));
 const { RoutePath, routeCandidates } = require(path.join(app, 'route-path'));
 const { BmwRoute } = require(path.join(app, 'bmw-route'));
 const { WIDTH, HEIGHT, cardText, drawCard, hudPosition } = require(path.join(app, 'hud-card'));
 const { Canvas } = require(path.join(app, 'kit/canvas'));
+const { HMI_CONTEXT, language } = require(path.join(app, 'localization'));
 const fonts = require(path.join(app, 'kit/fonts'));
 const pack = require(path.join(app, 'kit/pack'));
 
@@ -34,6 +35,24 @@ function camera(values) {
         radius: 500, label: 'Стрелка' }, values);
 }
 function warningsFor(cameras) { return new CameraWarnings({ nearby: () => cameras }); }
+
+const duplicate = catalog.read(0);
+const originalSection = catalog.read(1);
+const sources = new CameraSources(catalog, {
+    size: 3,
+    nearby: () => [
+        Object.assign({}, duplicate, { type: 240 }),
+        Object.assign({}, originalSection, { type: 242, end: null }),
+        { id: 2, lat: 56, lon: 60, type: 242, label: 'Контроль средней скорости',
+            mode: 0, end: null, radius: 400, limit: 0 },
+    ],
+});
+assert.strictEqual(sources.size, 5);
+assert.deepStrictEqual(sources.nearby(duplicate, 30000).map(camera => camera.id), [0, 1, 4]);
+const mapatlasWarnings = new CameraWarnings(sources, () => assert.fail('point has no speed limit'));
+assert.strictEqual(mapatlasWarnings.update(fix(-20, 1, 0, 72)).label, 'Контроль средней скорости');
+assert.strictEqual(mapatlasWarnings.update(fix(20, 3, 0, 72)), null);
+assert.strictEqual(mapatlasWarnings.section, null);
 
 const point = camera({ flags: 0x87 });
 let engine = warningsFor([point]);
@@ -155,7 +174,7 @@ require(source);
 async function integration() {
     const watches = new Map(), handlers = {};
     const values = { hud: true, overspeedKmh: 10, hudSize: 100, tripLog: true, adaptiveAlert: true, alertSeconds: 15 };
-    let pause, screen, selectTab;
+    let pause, screen, selectTab, render;
     const buttons = {};
     const setInterval = global.setInterval, hrtime = process.hrtime;
     process.hrtime = () => [Math.floor(now), (now % 1) * 1e9];
@@ -268,7 +287,7 @@ async function integration() {
         const context = {
             background: state, settings: bg.settings, canvas: (w, h) => new Canvas(w, h),
             theme: () => ({ bg: '#141a21', text: '#ffffff', dim: '#bbc8d6' }),
-            loop() {},
+            loop(_screen, _fps, callback) { render = callback; },
             onTab: (callback) => { selectTab = callback; },
             hideButton: (key) => assert.strictEqual(key, 'BTN_SECTION'),
             ui: {
@@ -320,6 +339,20 @@ async function integration() {
         buttons.BTN_ACTION();
         assert.strictEqual(state.view().demo.average, 64);
         assert.strictEqual(state.view().flash, null);
+        const { currentDisplayLanguage } = watches.get(HMI_CONTEXT);
+        for (const [hmi, code, action, distance] of [
+            ['ENGLISCH__US', 'en', 'Show demo', '1.2'],
+            ['DEUTSCH', 'de', 'Demo anzeigen', '1,2'],
+            ['FRANZOESISCH__CA', 'fr', 'Voir la démo', '1,2'],
+            ['SPANISCH__US', 'es', 'Ver demostración', '1,2'],
+            ['RUSSISCH', 'ru', 'Показать пример', '1,2'],
+        ]) {
+            currentDisplayLanguage(hmi);
+            await render();
+            assert.strictEqual(language(), code);
+            assert.strictEqual(labels.BTN_ACTION, action);
+            assert.strictEqual(cardText(state.view().demo).distance, distance);
+        }
         if (process.env.NEOLINE_HUD_PREVIEW) fs.writeFileSync(process.env.NEOLINE_HUD_PREVIEW, screen.png());
         pause(true);
         assert.strictEqual(overlay.pixelsSent, null);
