@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a compact OAP database from the local, labeled Neoline CSV export."""
+"""Build a compact camera database for OAP from a labeled CSV."""
 import argparse
 import base64
 import csv
@@ -65,14 +65,14 @@ def main():
     args = parser.parse_args()
     rows, labels = read_csv(args.csv)
     encoded = base64.b64encode(b"".join(RECORD.pack(*row) for row in rows)).decode("ascii")
-    with tempfile.TemporaryDirectory(prefix="neoline-hud-") as directory:
+    with tempfile.TemporaryDirectory(prefix="road-camera-data-") as directory:
         path = Path(directory)
         (path / "database.json").write_text(json.dumps({
             "version": 2, "date": args.date.isoformat(), "count": len(rows),
             "labels": labels, "records": encoded,
         }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         # Pack only the data file. Create the finished pack outside the input directory.
-        with tempfile.TemporaryDirectory(prefix="neoline-pack-") as output:
+        with tempfile.TemporaryDirectory(prefix="road-camera-pack-") as output:
             target = Path(output) / "camera_data.pack"
             pack_data.pack(directory, str(target))
             destination = APP / "camera_data.pack"

@@ -3,6 +3,7 @@
 const { local } = require('./cameras');
 const { CLIP_MS } = require('./trip-journal');
 const { withAlpha } = require('./kit/canvas');
+const { panel } = require('./app-view');
 
 const ROWS = 3;
 
@@ -21,38 +22,45 @@ function drawJournal(ctx, journal, page, openPass) {
     const pages = [];
     for (const trip of journal ? journal.trips : []) {
         const events = trip.events.slice().reverse();
-        if (!events.length) pages.push({ trip, events, index: 0 });
+        if (!events.length) pages.push({ trip, events });
         for (let i = 0; i < events.length; i += ROWS)
-            pages.push({ trip, events: events.slice(i, i + ROWS), index: i / ROWS });
+            pages.push({ trip, events: events.slice(i, i + ROWS) });
     }
     const index = Math.max(0, Math.min(page, pages.length - 1));
     const selected = pages[index];
     const label = (value, x, y, size, colour, align) => cv.text(value, x, y, size, colour,
         { align: align || 'left', literal: true });
     if (!selected) {
-        label('Записей пока нет', 72, 152, 44, theme.text);
-        label('Камеры появятся здесь после вероятного проезда с превышением.', 72, 214, 27, theme.dim);
+        panel(cv, theme, 44, 50, 1512, 438);
+        label('Записей пока нет', 800, 247, 47, theme.text, 'center');
+        label('Здесь появятся проезды, при которых приложение зафиксировало вероятное превышение.',
+            800, 306, 26, theme.dim, 'center');
     } else {
         const { trip, events } = selected;
         const name = journal.active === trip ? 'Текущая поездка' : 'Поездка';
-        label(name + ' · ' + stamp(trip.started, true), 72, 76, 35, theme.text);
-        label((index + 1) + ' / ' + pages.length, 1510, 76, 25, theme.dim, 'right');
-        const pageCount = Math.max(1, Math.ceil(trip.events.length / ROWS));
-        label('Оценка по датчикам · ' + trip.events.length + ' записей' +
-            (pageCount > 1 ? ' · Страница ' + (selected.index + 1) + '/' + pageCount : ''),
-        72, 118, 25, theme.dim);
-        if (!events.length) label('Вероятных превышений за эту поездку нет', 72, 224, 29, theme.text);
+        label(name + '  ·  ' + stamp(trip.started, true), 68, 96, 38, theme.text);
+        if (pages.length > 1) label((index + 1) + ' / ' + pages.length, 1514, 96, 26, theme.dim, 'right');
+        label('Проезды с вероятным превышением', 68, 132, 25, theme.dim);
+        if (!events.length) {
+            panel(cv, theme, 44, 151, 1512, 337);
+            label('За эту поездку записей нет', 800, 319, 36, theme.text, 'center');
+        }
         events.forEach((entry, row) => {
-            const y = 207 + row * 104;
+            const y = 211 + row * 108;
             const source = entry.source === 'route' || entry.source === 'horizon' ? 'дорога BMW' : 'по курсу';
-            const vmax = (entry.average ? 'Средняя ' : '') + speed(entry.speed) + ' / ' + entry.limit + ' км/ч';
             const excess = Math.round((entry.speed - entry.limit) * 10) / 10;
-            label(stamp(entry.time, false) + '  ' + entry.type, 72, y, 34, theme.text);
-            label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + source, 72, y + 34, 24, theme.dim);
-            label(vmax + '  ·  +' + speed(excess), 1510, y, 32, theme.warn || theme.text, 'right');
+            panel(cv, theme, 44, y - 59, 1512, 98);
+            label(stamp(entry.time, false), 74, y - 5, 28, '#82d7ef');
+            label(entry.type, 203, y - 7, 33, theme.text);
+            label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + source, 203, y + 22, 23, theme.dim);
+            const measured = (entry.average ? 'Средняя ' : '') + speed(entry.speed) + ' км/ч';
+            label(measured, 1252, y - 7, 32, theme.text, 'right');
+            label('Лимит ' + entry.limit + ' км/ч', 1252, y + 22, 23, theme.dim, 'right');
+            cv.roundRect(1280, y - 36, 216, 53, 12, '#382b21');
+            label('+' + speed(excess) + ' км/ч', 1388, y - 2, 28, '#ffc383', 'center');
             if (openPass && typeof cv.target === 'function') {
-                cv.polyline([[1532, y - 21], [1543, y - 10], [1532, y + 1]], 2, theme.dim);
-                cv.target(53, y - 38, 1510, 87, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 12);
+                cv.polyline([[1517, y - 20], [1528, y - 9], [1517, y + 2]], 2, theme.dim);
+                cv.target(44, y - 59, 1512, 98, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 22);
             }
         });
     }
@@ -65,7 +73,8 @@ function drawPass(ctx, entry) {
     const label = (value, x, y, size, colour, align = 'left') =>
         cv.text(value, x, y, size, colour, { align, literal: true });
     if (!entry) {
-        label('Выберите проезд камеры в журнале', 70, 135, 36, t.text);
+        panel(cv, t, 44, 50, 1512, 438);
+        label('Выберите проезд камеры в журнале', 800, 270, 36, t.text, 'center');
         return cv;
     }
 
@@ -75,19 +84,22 @@ function drawPass(ctx, entry) {
     label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5), 1520, 69, 24, t.dim, 'right');
     const detail = entry.analysis;
     if (!detail) {
+        panel(cv, t, 44, 143, 1512, 345);
         label('Для этой записи доступна только сводка', 70, 202, 34, t.text);
         label('График и схема сохраняются для новых проездов с телеметрией.', 70, 249, 26, t.dim);
         return cv;
     }
 
-    const plot = { x: 130, y: 189, w: 775, h: 218 };
+    panel(cv, t, 44, 133, 893, 367);
+    panel(cv, t, 956, 133, 600, 367);
+    const plot = { x: 130, y: 202, w: 775, h: 205 };
     const data = (Array.isArray(detail.speed) ? detail.speed : []).filter((p) => Array.isArray(p) &&
         Number.isFinite(p[0]) && Math.abs(p[0]) <= CLIP_MS && Number.isFinite(p[1]) && p[1] >= 0);
     const grid = withAlpha(t.dim, 0.26);
     const accent = '#82d7ef', warning = '#ffc383';
     const x = (ms) => plot.x + (ms + CLIP_MS) * plot.w / (2 * CLIP_MS);
-    label('Скорость, км/ч', 70, 161, 29, t.text);
-    if (!detail.complete) label('Неполное окно записи', plot.x + plot.w, 161, 22, t.dim, 'right');
+    label('Скорость, км/ч', 70, 177, 29, t.text);
+    if (!detail.complete) label('Неполное окно записи', plot.x + plot.w, 177, 22, t.dim, 'right');
 
     if (data.length) {
         const values = [entry.limit].concat(data.map((p) => p[1]));
@@ -118,8 +130,8 @@ function drawPass(ctx, entry) {
         label('Лимит', 334, 481, 21, t.dim);
     } else label('Нет сохранённых отсчётов скорости', 70, 240, 26, t.dim);
 
-    const map = { x: 985, y: 190, w: 535, h: 235 };
-    label('Схема проезда', map.x, 161, 29, t.text);
+    const map = { x: 985, y: 198, w: 542, h: 246 };
+    label('Схема проезда', map.x, 177, 29, t.text);
     cv.roundRect(map.x, map.y, map.w, map.h, 12, withAlpha(t.dim, 0.09));
     const validCoordinates = (p, index) => Array.isArray(p) &&
         Number.isFinite(p[index]) && Number.isFinite(p[index + 1]);

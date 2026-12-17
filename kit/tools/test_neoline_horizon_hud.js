@@ -142,11 +142,11 @@ async function savedReplay(drivingFile, geometryFile) {
     console.log('Saved BMW trace:', frames.length + ' horizons,', changes.size + ' distinct chains,',
         links.length + ' geometry links,', Math.round(reachable) + ' m confirmed ahead;',
         'test camera shown at ' + Math.round(notice.distance) + ' m;',
-        'Neoline at sample position: ' + (real ? real.label + ' ' + Math.round(real.distance) + ' m' : 'no matched alert'));
+        'Database at sample position: ' + (real ? real.label + ' ' + Math.round(real.distance) + ' m' : 'no matched alert'));
 }
 
 function journalTest() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neoline-journal-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-camera-journal-'));
     const log = { warn: (msg) => { throw Error(msg); } };
     try {
         const journal = new TripJournal(dir, log);
@@ -258,5 +258,5 @@ syntheticHorizon().then(() => {
     journalTest();
     adaptiveTest();
     if (process.argv[2] && process.argv[3]) return savedReplay(process.argv[2], process.argv[3]);
-}).then(() => console.log('Neoline HUD: horizon, adaptive distance, camera passes and journal trace passed'))
+}).then(() => console.log('Road camera HUD: horizon, adaptive distance, camera passes and journal trace passed'))
     .catch((error) => { console.error(error); process.exitCode = 1; });

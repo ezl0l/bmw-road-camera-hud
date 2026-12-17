@@ -2,7 +2,7 @@
   "id": "neoline_hud",
   "title": "Дорожные камеры",
   "description": "Предупреждения о дорожных камерах на проекции BMW",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "vendor": "custom",
   "loggingId": "OACM",
   "iconGlyph": "CAM",
@@ -15,7 +15,7 @@
       "rawPositionData": "rs"
     },
     "de.bmw.infotainment.navigation.guiding.Guidance": {
-      "_optional": "matching Neoline cameras to the active BMW route",
+      "_optional": "matching road cameras to the active BMW route",
       "_instances": "Main_Instance",
       "guidanceState": "rs",
       "guidingProvider": "rs",

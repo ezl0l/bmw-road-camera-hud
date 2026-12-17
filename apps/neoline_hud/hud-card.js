@@ -5,7 +5,7 @@ const FLAG_SIZE = 13, FLAG_STEP = 15, MAX_FLAG_LINES = 3;
 const HEIGHT = BASE_HEIGHT + FLAG_STEP * MAX_FLAG_LINES;
 const WHITE = '#f5fbff', AMBER = '#ffc383', FLAG_TEXT = '#c9e6f4';
 const FLASH_RED = { bright: '#ff382f', dim: '#9e211c' };
-// Neoline flags_raw, byte 21. Bit 5 has no confirmed meaning.
+// Camera database flags_raw. Bit 5 has no confirmed meaning.
 const CONTROL_FLAGS = [
     [0x01, 'Автобусная полоса'],
     [0x02, 'Перекрёсток'],

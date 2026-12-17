@@ -363,5 +363,5 @@ async function nativeRoute() {
     assert.strictEqual(calls.length, 1);
 }
 
-integration().then(nativeRoute).then(() => console.log('Neoline HUD: camera data, HUD alerts, BMW route export and curved-road matching passed'))
+integration().then(nativeRoute).then(() => console.log('Road camera HUD: camera data, HUD alerts, BMW route export and curved-road matching passed'))
     .catch((error) => { console.error(error); process.exitCode = 1; });

@@ -10,6 +10,7 @@ const { BmwRoute } = require('./bmw-route');
 const { BmwHorizon } = require('./bmw-horizon');
 const { TripJournal } = require('./trip-journal');
 const { drawJournal, drawPass } = require('./journal-view');
+const { drawOverview } = require('./app-view');
 const { conditionOf } = require('./kit/car');
 const { ClusterRender } = require('./cluster_render_client');
 const { cardText, drawCard, hudPosition } = require('./hud-card');
@@ -259,29 +260,8 @@ mgu.run({
             return ui.image('JOURNAL_GFX', result.canvas);
         };
         const render = () => {
-            const theme = ctx.theme();
-            const cv = ctx.canvas(1600, 520).clear(theme.bg);
             const state = bg ? bg.view() : {};
-            const db = bg && bg.database;
-            const status = !db ? 'База камер недоступна' : state.paused ? 'Приложение на паузе' :
-                settings.get('hud') !== true ? 'Проекция выключена' : !state.renderer ? 'Ожидание проекции' :
-                state.fix ? 'Позиция получена' : 'Ожидание позиции';
-            cv.text(status, 75, 135, 44, theme.text, { font: 'bold', literal: true });
-            if (!db) {
-                cv.text('Добавьте camera_data.pack в каталог данных OAP', 75, 195, 28, theme.dim, { literal: true });
-            } else {
-                const date = db.date ? db.date.split('-').reverse().join('.') : '';
-                const detail = 'Neoline' + (date ? ' · ' + date : '') + ' · ' +
-                    String(db.size).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' объектов';
-                cv.text(detail, 75, 195, 28, theme.dim, { literal: true });
-                const road = state.roadMode === 'matched' ? 'Привязка по маршруту BMW' :
-                    state.roadMode === 'horizon' ? 'Привязка по дороге BMW без маршрута' :
-                    state.roadMode === 'unsupported' ? 'По курсу · геометрия BMW недоступна' : 'Привязка по курсу';
-                cv.text(road, 75, 241, 26, theme.dim, { literal: true });
-            }
-            const card = state.demo || state.warning;
-            if (card) drawCard(cv, cardText(card, state.flash), 1050, 70, 2.4);
-            return ui.image('MAIN_GFX', cv);
+            return ui.image('MAIN_GFX', drawOverview(ctx, state, bg && bg.database, settings.get('hud') === true));
         };
         ui.onClick('BTN_DEMO', () => { if (bg) bg.demo(); return render(); });
         ui.onClick('BTN_JOURNAL', async () => { journalPage = 0; await ui.open('JOURNAL'); return renderJournal(); });
