@@ -1,0 +1,3 @@
+latitude,longitude,end_latitude,end_longitude,heading_deg,type_code,type_name_ru,speed_limit_kmh,direction_mode_raw,heading_tolerance_deg,alert_distance_m,flags_raw
+56.0000,0.0000,,,0,1,Стрелка,60,1,20,500,135
+56.1000,0.1000,56.1050,0.1000,0,4,Контроль средней скорости,80,2,20,700,88

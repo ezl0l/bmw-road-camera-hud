@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.pack
+*.mgu
+*.tgz
+*.ndjson
+*.jsonl
+*.csv.gz
+*.csv.xz
+*.csv
+!/testdata/cameras.csv
+/dist/
+/idrive7-apps/
+/oap-sdk/
+/node_modules/

@@ -1,0 +1,288 @@
+'use strict';
+
+const path = require('path');
+const mgu = require('./kit/mgu');
+const { Canvas } = require('./kit/canvas');
+const pack = require('./kit/pack');
+const { CameraDatabase, CameraWarnings, MAX_GAP } = require('./cameras');
+const { BmwRoute } = require('./bmw-route');
+const { BmwHorizon } = require('./bmw-horizon');
+const { TripJournal } = require('./trip-journal');
+const { drawJournal, drawPass } = require('./journal-view');
+const { conditionOf } = require('./kit/car');
+const { ClusterRender } = require('./cluster_render_client');
+const { cardText, drawCard, hudPosition } = require('./hud-card');
+
+const NAV = 'de.bmw.infotainment.navigation.positioning.Positioning';
+const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
+const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
+const SPEED_MAX_AGE = 2000;
+const FLASH_HALF_PERIOD = 500;
+const DEMOS = [
+    { label: 'Стрелка', limit: 60, distance: 420, average: null, flags: 0x87, speed: 72 },
+    { label: 'До конца участка', limit: 60, distance: 1200, average: 64, speed: 64 },
+];
+
+function mono() {
+    const time = process.hrtime();
+    return time[0] * 1000 + time[1] / 1e6;
+}
+
+function field(object, name, depth) {
+    if (!object || typeof object !== 'object' || depth < 0) return undefined;
+    if (Object.prototype.hasOwnProperty.call(object, name)) return object[name];
+    for (const key of Object.keys(object)) {
+        const value = field(object[key], name, depth - 1);
+        if (value !== undefined) return value;
+    }
+}
+
+function position(payload, at) {
+    const coordinate = payload && (payload.position || payload);
+    if (field(coordinate, 'coordinatesValid', 5) !== true) return null;
+    const lat = field(coordinate, 'latitude', 5), lon = field(coordinate, 'longitude', 5);
+    const heading = field(payload, 'heading', 2);
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) return null;
+    return {
+        lat, lon, at,
+        heading: Number.isFinite(heading) && heading >= 0 && heading <= 360 ? heading % 360 : null,
+    };
+}
+
+function background(bg, preview) {
+    const { log, settings, signals } = bg;
+    let database;
+    try {
+        database = new CameraDatabase(pack.open(path.join(__dirname, 'camera_data')).json('database.json'));
+    } catch (error) {
+        log.warn('camera database: ' + error.message);
+    }
+    const journal = new TripJournal(!preview && bg.dataDir ? bg.dataDir : null, log);
+    const tracker = database && new CameraWarnings(database, (event, geometry) => {
+        if (settings.get('tripLog') === true)
+            journal.record(event, Date.now() - Math.max(0, mono() - event.at), geometry);
+    });
+    const bmw = !preview && tracker ? new BmwRoute(signals, log) : null;
+    const horizon = !preview && tracker ? new BmwHorizon(signals, log, mono) : null;
+    const cr = new ClusterRender('neoline_hud');
+    let canvas = null;
+    let match = null, raw = null, speed = null, speedAt = -Infinity, lastFix = null;
+    let paused = false, demoUntil = 0, demoIndex = -1, warning = null, demo = null, speedFeed = null, positionFeed = null;
+    let layer = 0, lastPlace = null, lastKey = '', retryAt = 0, sentAt = 0;
+    let flashStarted = null, flash = null;
+    let roadMode = 'inactive';
+    let condition, conditionAt = -Infinity;
+
+    function drop() {
+        const ref = layer;
+        layer = 0;
+        lastPlace = null;
+        lastKey = '';
+        if (ref) cr.drop(ref);
+    }
+
+    function retry(ref, reason) {
+        if (ref !== layer || !layer) return;
+        log.warn('HUD camera layer: ' + reason);
+        retryAt = mono() + 5000;
+        drop();
+    }
+
+    cr.on('ready', () => { lastKey = ''; sentAt = 0; });
+    cr.on('refused', (op, ref, reason) => retry(ref, op + ': ' + reason));
+    cr.on('layer', (ref, state, reason) => {
+        if (ref !== layer) return;
+        if (state === 'error') retry(ref, reason || state);
+    });
+
+    function draw(card, at) {
+        if (!card || paused || settings.get('hud') !== true) { drop(); return; }
+        if (!cr.ready || at < retryAt) return;
+        // The iDrive 7 HUD is an 800 × 480 scene. This slot is above the default navigation card.
+        if (typeof cr.targets === 'string' && !/(?:^|,)\s*hud:800x480(?:\s*,|\s*$)/.test(cr.targets) && cr.targets.indexOf('hud:') !== -1) return;
+        const place = hudPosition(settings.get('hudX'), settings.get('hudY'), settings.get('hudSize'));
+        const { x, y, w, h, scale } = place;
+        if (!canvas || canvas.w !== w || canvas.h !== h) {
+            drop();
+            canvas = new Canvas(w, h);
+        }
+        if (!layer) {
+            layer = cr.image({
+                target: 'hud', klass: 'overlay', x, y, w, h,
+                iw: w, ih: h, fps: 4, sampling: 'bilinear',
+            });
+            if (!layer) { retryAt = at + 5000; return; }
+        }
+        if (!lastPlace || lastPlace.x !== place.x || lastPlace.y !== place.y) {
+            cr.set(layer, { x, y });
+            lastPlace = place;
+        }
+        const key = JSON.stringify(card);
+        if (key === lastKey && at - sentAt < 1000) return;
+        if (key !== lastKey) {
+            canvas.clear();
+            drawCard(canvas, card, 0, 0, scale, true);
+        }
+        if (cr.pixels(layer, null, Buffer.from(canvas.d.buffer))) {
+            sentAt = at;
+            lastKey = key;
+        }
+    }
+
+    const readSpeed = (data) => {
+        const value = data && data.speedVehicleCentreOfGravity;
+        speed = Number.isFinite(value) && value >= 0 && value < 65535 ? value / 64 : null;
+        speedAt = mono();
+    };
+    const watch = (iface, instance, handlers, options) => signals.watch(iface, instance, handlers, log, options);
+
+    if (!preview) {
+        watch(NAV, 'Main_Instance', {
+            currentLocation: (data) => { match = position(data, mono()); },
+            rawPositionData: (data) => { raw = position(data, mono()); },
+        }, { pollMs: 1200 }).then((feed) => { positionFeed = feed; }).catch((error) => log.warn('position: ' + error));
+        watch(VEHICLE, '1', { statusCarSpeed2: readSpeed }, { pollMs: 1200 })
+            .then((feed) => { speedFeed = feed; }).catch((error) => log.warn('speed: ' + error));
+        watch(CONDITION, '1', {
+            VehicleCondition: (data) => { condition = conditionOf(data && data.statusConditionVehicle); conditionAt = mono(); },
+        }).catch((error) => log.warn('vehicle state: ' + error));
+        if (bmw) bmw.start();
+        if (horizon) horizon.start();
+        cr.connect();
+    }
+
+    function tick() {
+        const at = mono();
+        const drivingSpeed = (speedFeed && !speedFeed.available) || at - speedAt > SPEED_MAX_AGE ? null : speed;
+        if (drivingSpeed !== null && drivingSpeed > 2) demoUntil = 0;
+        demo = at < demoUntil ? DEMOS[demoIndex] : null;
+        const usable = (fix) => fix && fix.heading !== null && at - fix.at <= MAX_GAP;
+        const fix = positionFeed && !positionFeed.available ? null : usable(match) ? match : usable(raw) ? raw : null;
+        const enabled = !paused && settings.get('hud') === true;
+        const recording = !paused && !preview && settings.get('tripLog') === true;
+        const needed = enabled || recording;
+        const route = bmw && needed ? bmw.locate(fix, at) : null;
+        const road = route || (horizon && needed ? horizon.locate(fix, at) : null);
+        roadMode = route ? 'matched' : road ? 'horizon' : bmw ? bmw.status(null) : 'inactive';
+        const wall = Date.now();
+        if (recording) {
+            const ended = at - conditionAt < 5000 && (condition <= 7 || condition === 12) && !(drivingSpeed > 3);
+            journal.observe(drivingSpeed, at, wall, ended);
+            journal.trace(at, drivingSpeed, speedAt, fix);
+        } else journal.finish(wall);
+        if (!fix || !needed) {
+            if (tracker && lastFix) tracker.clear();
+            warning = null;
+            lastFix = null;
+        } else if (tracker && fix !== lastFix) {
+            const seconds = settings.get('adaptiveAlert') === true ? settings.get('alertSeconds') : null;
+            const detected = tracker.update(Object.assign({}, fix, { speed: drivingSpeed }), road, seconds);
+            warning = enabled ? detected : null;
+            lastFix = fix;
+        }
+        const displayed = demo || warning;
+        const measuredSpeed = demo ? demo.speed : drivingSpeed;
+        const limit = displayed && displayed.limit;
+        const excess = Number.isFinite(measuredSpeed) && limit > 0 ? measuredSpeed - limit : 0;
+        const threshold = settings.get('overspeedKmh');
+        if (excess > 0 && excess >= threshold) {
+            if (flashStarted === null) flashStarted = at;
+            flash = Math.floor((at - flashStarted) / FLASH_HALF_PERIOD) % 2 === 0 ? 'bright' : 'dim';
+        } else {
+            flashStarted = null;
+            flash = null;
+        }
+        const output = demo && drivingSpeed !== null && drivingSpeed <= 2 ? demo : warning;
+        draw(output && cardText(output, output === displayed ? flash : null), at);
+    }
+
+    settings.onChange((key) => {
+        if (['hud', 'hudSize', 'hudX', 'hudY', 'adaptiveAlert', 'alertSeconds', 'overspeedKmh', 'tripLog'].includes(key)) tick();
+    });
+    if (bg.onPanic) bg.onPanic((on) => {
+        paused = on;
+        if (on) demoUntil = 0;
+        tick();
+    });
+    const timer = setInterval(tick, 250);
+    timer.unref();
+    return {
+        database,
+        journal,
+        view: () => ({ warning, demo, flash, roadMode, renderer: cr.ready, fix: !!lastFix, paused }),
+        demo() {
+            if (speed !== null && mono() - speedAt < SPEED_MAX_AGE && speed > 2) return;
+            demoIndex = (demoIndex + 1) % DEMOS.length;
+            demoUntil = mono() + 10000;
+            flashStarted = null;
+            tick();
+        },
+    };
+}
+
+mgu.run({
+    background,
+    async start(ctx) {
+        const { ui, settings } = ctx;
+        // The kit's desktop preview only calls start. The MGU supplies the running background.
+        const bg = Object.prototype.hasOwnProperty.call(ctx, 'background') ? ctx.background : background(ctx, true);
+        let journalPage = 0;
+        let visibleEntries = [], selectedPass = null;
+        const renderPass = () => ui.image('PASS_GFX', drawPass(ctx, selectedPass));
+        const openPass = async (entry) => {
+            if (!entry) return;
+            selectedPass = entry;
+            await ui.open('PASS');
+            return renderPass();
+        };
+        const stepPass = (by) => {
+            const entries = [];
+            for (const trip of bg && bg.journal ? bg.journal.trips : []) entries.push(...trip.events.slice().reverse());
+            const at = entries.indexOf(selectedPass);
+            if (at >= 0) selectedPass = entries[Math.max(0, Math.min(entries.length - 1, at + by))];
+            return renderPass();
+        };
+        const renderJournal = () => {
+            const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass);
+            journalPage = result.page;
+            visibleEntries = result.entries;
+            return ui.image('JOURNAL_GFX', result.canvas);
+        };
+        const render = () => {
+            const theme = ctx.theme();
+            const cv = ctx.canvas(1600, 520).clear(theme.bg);
+            const state = bg ? bg.view() : {};
+            const db = bg && bg.database;
+            const status = !db ? 'База камер недоступна' : state.paused ? 'Приложение на паузе' :
+                settings.get('hud') !== true ? 'Проекция выключена' : !state.renderer ? 'Ожидание проекции' :
+                state.fix ? 'Позиция получена' : 'Ожидание позиции';
+            cv.text(status, 75, 135, 44, theme.text, { font: 'bold', literal: true });
+            if (db) {
+                const date = db.date ? db.date.split('-').reverse().join('.') : '';
+                const detail = 'Neoline' + (date ? ' · ' + date : '') + ' · ' +
+                    String(db.size).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' объектов';
+                cv.text(detail, 75, 195, 28, theme.dim, { literal: true });
+                const road = state.roadMode === 'matched' ? 'Привязка по маршруту BMW' :
+                    state.roadMode === 'horizon' ? 'Привязка по дороге BMW без маршрута' :
+                    state.roadMode === 'unsupported' ? 'По курсу · геометрия BMW недоступна' : 'Привязка по курсу';
+                cv.text(road, 75, 241, 26, theme.dim, { literal: true });
+            }
+            const card = state.demo || state.warning;
+            if (card) drawCard(cv, cardText(card, state.flash), 1050, 70, 2.4);
+            return ui.image('MAIN_GFX', cv);
+        };
+        ui.onClick('BTN_DEMO', () => { if (bg) bg.demo(); return render(); });
+        ui.onClick('BTN_JOURNAL', async () => { journalPage = 0; await ui.open('JOURNAL'); return renderJournal(); });
+        ui.onClick('BTN_LOG_OLDER', () => { journalPage++; return renderJournal(); });
+        ui.onClick('BTN_LOG_RECENT', () => { journalPage--; return renderJournal(); });
+        ui.onClick('BTN_LOG_OPEN', () => openPass(visibleEntries[0]));
+        ui.onClick('BTN_LOG_BACK', () => ui.open('MAIN'));
+        ui.onClick('BTN_PASS_PREV', () => stepPass(-1));
+        ui.onClick('BTN_PASS_NEXT', () => stepPass(1));
+        ui.onClick('BTN_PASS_BACK', () => ui.open('JOURNAL'));
+        ctx.loop('MAIN', 4, render);
+        ctx.loop('JOURNAL', 2, renderJournal);
+        ctx.loop('PASS', 2, renderPass);
+        await render();
+    },
+});

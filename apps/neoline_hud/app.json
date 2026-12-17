@@ -1,0 +1,90 @@
+{
+  "id": "neoline_hud",
+  "title": "Дорожные камеры",
+  "description": "Предупреждения о дорожных камерах на проекции BMW",
+  "version": "0.6.0",
+  "vendor": "custom",
+  "loggingId": "OACM",
+  "iconGlyph": "CAM",
+  "autostart": true,
+  "mguHmi": ["ID7"],
+  "signals": {
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_instances": "Main_Instance",
+      "currentLocation": "rs",
+      "rawPositionData": "rs"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_optional": "matching Neoline cameras to the active BMW route",
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "currentRoute": "rs"
+    },
+    "de.bmw.infotainment.navigation.routing.Routing": {
+      "_optional": "exporting the active BMW route geometry",
+      "_instances": "Main_Instance",
+      "_methods": ["exportActiveRoute"],
+      "_broadcasts": ["routeExported"]
+    },
+    "de.bmw.infotainment.navigation.mapdata.MapData": {
+      "_optional": "BMW road geometry while driving without guidance",
+      "_instances": "Main_Instance",
+      "mpp": "rs",
+      "_methods": ["getDataAttributesForLinks"]
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "separate camera history at the end of a drive",
+      "VehicleCondition": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Дорожные камеры",
+      "buttons": [
+        ["BTN_DEMO", "Показать пример"],
+        ["BTN_JOURNAL", "Журнал камер"],
+        ["BTN_SETTINGS", "Настройки"]
+      ]
+    },
+    {
+      "name": "JOURNAL",
+      "kind": "canvas",
+      "title": "Журнал камер",
+      "buttons": [
+        ["BTN_LOG_RECENT", "Новее"],
+        ["BTN_LOG_OLDER", "Раньше"],
+        ["BTN_LOG_OPEN", "Разбор"],
+        ["BTN_LOG_BACK", "Назад"]
+      ]
+    },
+    {
+      "name": "PASS",
+      "kind": "canvas",
+      "title": "Разбор проезда",
+      "buttons": [
+        ["BTN_PASS_PREV", "Новее"],
+        ["BTN_PASS_NEXT", "Раньше"],
+        ["BTN_PASS_BACK", "К журналу"]
+      ]
+    }
+  ],
+  "settings": [
+    {"key": "hud", "label": "Предупреждения на проекции", "type": "bool", "default": true},
+    {"key": "adaptiveAlert", "label": "Дистанция предупреждения по скорости", "type": "bool", "default": true},
+    {"key": "alertSeconds", "label": "Время до камеры", "type": "number", "unit": "с", "default": 15,
+     "steps": [8, 10, 12, 15, 18, 20, 25, 30], "when": {"adaptiveAlert": true}},
+    {"key": "tripLog", "label": "Сохранять превышения за поездку", "type": "bool", "default": true},
+    {"key": "hudSize", "label": "Размер карточки на HUD", "type": "number", "unit": "%", "default": 130,
+     "steps": [100, 115, 130, 140]},
+    {"key": "overspeedKmh", "label": "Порог мигания при превышении", "type": "number", "unit": "км/ч", "default": 10,
+     "steps": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]},
+    {"key": "hudX", "label": "Сдвиг по горизонтали", "type": "number", "unit": "px", "default": 0, "steps": [-80, -60, -40, -20, 0, 20, 40]},
+    {"key": "hudY", "label": "Сдвиг по вертикали", "type": "number", "unit": "px", "default": 0, "steps": [-60, -40, -20, 0, 20, 40]}
+  ]
+}
