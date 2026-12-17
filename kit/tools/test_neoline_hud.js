@@ -155,7 +155,7 @@ require(source);
 async function integration() {
     const watches = new Map(), handlers = {};
     const values = { hud: true, overspeedKmh: 10, hudSize: 100, tripLog: true, adaptiveAlert: true, alertSeconds: 15 };
-    let pause, screen, open;
+    let pause, screen, selectTab;
     const buttons = {};
     const setInterval = global.setInterval, hrtime = process.hrtime;
     process.hrtime = () => [Math.floor(now), (now % 1) * 1e9];
@@ -264,12 +264,19 @@ async function integration() {
         assert.strictEqual(state.view().warning, null);
 
         car.statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
+        const labels = {}, visible = {};
         const context = {
             background: state, settings: bg.settings, canvas: (w, h) => new Canvas(w, h),
             theme: () => ({ bg: '#141a21', text: '#ffffff', dim: '#bbc8d6' }),
             loop() {},
-            ui: { image: (_key, cv) => { screen = cv; }, onClick: (key, fn) => { buttons[key] = fn; },
-                open: (key) => { open = key; } },
+            onTab: (callback) => { selectTab = callback; },
+            hideButton: (key) => assert.strictEqual(key, 'BTN_SECTION'),
+            ui: {
+                image: (key, cv) => { assert.strictEqual(key, 'MAIN_GFX'); screen = cv; },
+                onClick: (key, fn) => { buttons[key] = fn; },
+                text: (key, value) => { labels[key] = value; },
+                visible: (key, value) => { visible[key] = value; },
+            },
         };
         await impl.start(context);
         const pass = {
@@ -281,20 +288,23 @@ async function integration() {
         state.journal.trips.unshift({ started: 100000, events: [
             Object.assign({}, pass, { time: 150000, analysis: undefined }), pass,
         ] });
-        await buttons.BTN_JOURNAL();
-        assert.strictEqual(open, 'JOURNAL');
-        await buttons.BTN_LOG_OPEN();
-        assert.strictEqual(open, 'PASS');
+        await selectTab(1);
+        assert.strictEqual(labels.BTN_ACTION, 'Разбор');
+        await buttons.BTN_ACTION();
+        assert.strictEqual(labels.BTN_ACTION, 'К журналу');
+        assert.strictEqual(visible.BTN_PAGE, true);
         assert(hasPixel(screen.d, 130, 215, 239), 'the detailed pass should draw the speed trace');
-        await buttons.BTN_PASS_NEXT();
+        await buttons.BTN_PAGE();
         assert(!hasPixel(screen.d, 130, 215, 239), 'a legacy entry should show its summary');
-        await buttons.BTN_PASS_PREV();
+        assert.strictEqual(visible.BTN_PAGE, false);
+        await buttons.BTN_PREV();
         assert(hasPixel(screen.d, 130, 215, 239));
-        await buttons.BTN_PASS_BACK();
-        assert.strictEqual(open, 'JOURNAL');
-        await buttons.BTN_LOG_BACK();
-        assert.strictEqual(open, 'MAIN');
-        buttons.BTN_DEMO();
+        await selectTab(1);
+        assert.strictEqual(labels.BTN_ACTION, 'Разбор');
+        await buttons.BTN_SECTION();
+        assert.strictEqual(labels.BTN_ACTION, 'Показать пример');
+        assert.strictEqual(visible.BTN_PREV, false);
+        buttons.BTN_ACTION();
         assert(state.view().demo && overlay.pixelsSent);
         assert.strictEqual(state.view().demo.flags, 0x87);
         assert.strictEqual(state.view().flash, 'bright');
@@ -307,7 +317,7 @@ async function integration() {
         values.hudSize = 100;
         handlers.settings('hudSize');
         assert.strictEqual(overlay.options.iw, WIDTH);
-        buttons.BTN_DEMO();
+        buttons.BTN_ACTION();
         assert.strictEqual(state.view().demo.average, 64);
         assert.strictEqual(state.view().flash, null);
         if (process.env.NEOLINE_HUD_PREVIEW) fs.writeFileSync(process.env.NEOLINE_HUD_PREVIEW, screen.png());

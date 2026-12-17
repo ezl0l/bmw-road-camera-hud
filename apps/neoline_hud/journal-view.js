@@ -39,7 +39,7 @@ function drawJournal(ctx, journal, page, openPass) {
         const { trip, events } = selected;
         const name = journal.active === trip ? 'Текущая поездка' : 'Поездка';
         label(name + '  ·  ' + stamp(trip.started, true), 68, 96, 38, theme.text);
-        if (pages.length > 1) label((index + 1) + ' / ' + pages.length, 1514, 96, 26, theme.dim, 'right');
+        if (pages.length > 1) label((index + 1) + ' / ' + pages.length, cv.own ? 1368 : 1514, 109, 26, theme.dim, 'right');
         label('Проезды с вероятным превышением', 68, 132, 25, theme.dim);
         if (!events.length) {
             panel(cv, theme, 44, 151, 1512, 337);

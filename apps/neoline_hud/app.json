@@ -2,7 +2,7 @@
   "id": "neoline_hud",
   "title": "Дорожные камеры",
   "description": "Предупреждения о дорожных камерах на проекции BMW",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "vendor": "custom",
   "loggingId": "OACM",
   "iconGlyph": "CAM",
@@ -47,30 +47,11 @@
       "kind": "canvas",
       "title": "Дорожные камеры",
       "buttons": [
-        ["BTN_DEMO", "Показать пример"],
-        ["BTN_JOURNAL", "Журнал камер"],
+        ["BTN_ACTION", "Показать пример"],
+        ["BTN_SECTION", "Журнал камер"],
+        ["BTN_PREV", "Новее"],
+        ["BTN_PAGE", "Раньше"],
         ["BTN_SETTINGS", "Настройки"]
-      ]
-    },
-    {
-      "name": "JOURNAL",
-      "kind": "canvas",
-      "title": "Журнал камер",
-      "buttons": [
-        ["BTN_LOG_RECENT", "Новее"],
-        ["BTN_LOG_OLDER", "Раньше"],
-        ["BTN_LOG_OPEN", "Разбор"],
-        ["BTN_LOG_BACK", "Назад"]
-      ]
-    },
-    {
-      "name": "PASS",
-      "kind": "canvas",
-      "title": "Разбор проезда",
-      "buttons": [
-        ["BTN_PASS_PREV", "Новее"],
-        ["BTN_PASS_NEXT", "Раньше"],
-        ["BTN_PASS_BACK", "К журналу"]
       ]
     }
   ],

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
 const { Canvas } = require('./kit/canvas');
+const { button, frame } = require('./kit/gauges');
 const pack = require('./kit/pack');
 const { CameraDatabase, CameraWarnings, MAX_GAP } = require('./cameras');
 const { BmwRoute } = require('./bmw-route');
@@ -235,46 +236,86 @@ mgu.run({
     background,
     async start(ctx) {
         const { ui, settings } = ctx;
-        // The kit's desktop preview only calls start. The MGU supplies the running background.
+        // The desktop preview only calls start. The MGU supplies the running background.
         const bg = Object.prototype.hasOwnProperty.call(ctx, 'background') ? ctx.background : background(ctx, true);
-        let journalPage = 0;
-        let visibleEntries = [], selectedPass = null;
-        const renderPass = () => ui.image('PASS_GFX', drawPass(ctx, selectedPass));
-        const openPass = async (entry) => {
+        const tabs = ['Обзор', 'Журнал'];
+        const actions = { overview: 'Показать пример', journal: 'Разбор', pass: 'К журналу' };
+        let page = 'overview', journalPage = 0, journalPages = 0;
+        let visibleEntries = [], selectedPass = null, entries = [], passIndex = -1;
+        let barState = '';
+
+        const openPass = (entry) => {
             if (!entry) return;
             selectedPass = entry;
-            await ui.open('PASS');
-            return renderPass();
+            page = 'pass';
+            return render();
         };
-        const stepPass = (by) => {
-            const entries = [];
-            for (const trip of bg && bg.journal ? bg.journal.trips : []) entries.push(...trip.events.slice().reverse());
-            const at = entries.indexOf(selectedPass);
-            if (at >= 0) selectedPass = entries[Math.max(0, Math.min(entries.length - 1, at + by))];
-            return renderPass();
+        const select = (tab) => {
+            if (tab === 0) page = 'overview';
+            if (tab === 1) {
+                if (page === 'overview') journalPage = 0;
+                page = 'journal';
+            }
+            return render();
         };
-        const renderJournal = () => {
-            const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass);
-            journalPage = result.page;
-            visibleEntries = result.entries;
-            return ui.image('JOURNAL_GFX', result.canvas);
+        const step = (by) => {
+            if (!canStep(by)) return;
+            if (page === 'journal') journalPage += by;
+            else selectedPass = entries[passIndex + by];
+            return render();
         };
+        const canStep = (by) => page === 'journal'
+            ? journalPage + by >= 0 && journalPage + by < journalPages
+            : page === 'pass' && passIndex >= 0 && passIndex + by >= 0 && passIndex + by < entries.length;
+        function canvasForPage() {
+            if (page === 'journal') {
+                const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass);
+                journalPage = result.page;
+                journalPages = result.pages;
+                visibleEntries = result.entries;
+                return result.canvas;
+            }
+            if (page === 'pass') {
+                entries = [];
+                for (const trip of bg && bg.journal ? bg.journal.trips : []) entries.push(...trip.events.slice().reverse());
+                passIndex = entries.indexOf(selectedPass);
+                return drawPass(ctx, selectedPass);
+            }
+            return drawOverview(ctx, bg ? bg.view() : {}, bg && bg.database, settings.get('hud') === true);
+        }
+
         const render = () => {
-            const state = bg ? bg.view() : {};
-            return ui.image('MAIN_GFX', drawOverview(ctx, state, bg && bg.database, settings.get('hud') === true));
+            const cv = canvasForPage();
+            const theme = ctx.theme();
+            const overview = page === 'overview';
+            frame(cv, theme, tabs, overview ? 0 : 1);
+            if (cv.own && (canStep(-1) || canStep(1))) {
+                button(cv, theme, 1400, 83, 60, 42, '<', () => step(-1), { busy: !canStep(-1) });
+                button(cv, theme, 1472, 83, 60, 42, '>', () => step(1), { busy: !canStep(1) });
+            }
+            const kitBar = ctx.display ? ctx.display.ownable() : !!cv.own;
+            const nextBarState = [page, kitBar, canStep(-1), canStep(1)].join('/');
+            if (nextBarState !== barState) {
+                barState = nextBarState;
+                ui.text('BTN_ACTION', actions[page]);
+                ui.text('BTN_SECTION', overview ? 'Журнал камер' : 'Обзор');
+                ui.visible('BTN_PREV', !kitBar && canStep(-1));
+                ui.visible('BTN_PAGE', !kitBar && canStep(1));
+            }
+            return ui.image('MAIN_GFX', cv);
         };
-        ui.onClick('BTN_DEMO', () => { if (bg) bg.demo(); return render(); });
-        ui.onClick('BTN_JOURNAL', async () => { journalPage = 0; await ui.open('JOURNAL'); return renderJournal(); });
-        ui.onClick('BTN_LOG_OLDER', () => { journalPage++; return renderJournal(); });
-        ui.onClick('BTN_LOG_RECENT', () => { journalPage--; return renderJournal(); });
-        ui.onClick('BTN_LOG_OPEN', () => openPass(visibleEntries[0]));
-        ui.onClick('BTN_LOG_BACK', () => ui.open('MAIN'));
-        ui.onClick('BTN_PASS_PREV', () => stepPass(-1));
-        ui.onClick('BTN_PASS_NEXT', () => stepPass(1));
-        ui.onClick('BTN_PASS_BACK', () => ui.open('JOURNAL'));
+        ui.onClick('BTN_ACTION', () => {
+            if (page === 'journal') return openPass(visibleEntries[0]);
+            if (page === 'pass') return select(1);
+            if (bg) bg.demo();
+            return render();
+        });
+        ui.onClick('BTN_SECTION', () => select(page === 'overview' ? 1 : 0));
+        ui.onClick('BTN_PREV', () => step(-1));
+        ui.onClick('BTN_PAGE', () => step(1));
+        ctx.onTab(select);
+        ctx.hideButton('BTN_SECTION');
         ctx.loop('MAIN', 4, render);
-        ctx.loop('JOURNAL', 2, renderJournal);
-        ctx.loop('PASS', 2, renderPass);
         await render();
     },
 });
