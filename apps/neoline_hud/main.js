@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
 const { Canvas } = require('./kit/canvas');
@@ -49,14 +50,23 @@ function position(payload, at) {
     };
 }
 
+function loadDatabase(dataDir, log) {
+    const folders = dataDir ? [dataDir, __dirname] : [__dirname];
+    for (const folder of folders) {
+        const base = path.join(folder, 'camera_data');
+        if (!fs.existsSync(base + '.pack') && !fs.existsSync(path.join(base, 'database.json'))) continue;
+        try {
+            return new CameraDatabase(pack.open(base).json('database.json'));
+        } catch (error) {
+            log.warn('camera database: ' + error.message);
+        }
+    }
+    return null;
+}
+
 function background(bg, preview) {
     const { log, settings, signals } = bg;
-    let database;
-    try {
-        database = new CameraDatabase(pack.open(path.join(__dirname, 'camera_data')).json('database.json'));
-    } catch (error) {
-        log.warn('camera database: ' + error.message);
-    }
+    const database = loadDatabase(!preview && bg.dataDir, log);
     const journal = new TripJournal(!preview && bg.dataDir ? bg.dataDir : null, log);
     const tracker = database && new CameraWarnings(database, (event, geometry) => {
         if (settings.get('tripLog') === true)
@@ -159,7 +169,7 @@ function background(bg, preview) {
         const usable = (fix) => fix && fix.heading !== null && at - fix.at <= MAX_GAP;
         const fix = positionFeed && !positionFeed.available ? null : usable(match) ? match : usable(raw) ? raw : null;
         const enabled = !paused && settings.get('hud') === true;
-        const recording = !paused && !preview && settings.get('tripLog') === true;
+        const recording = !!tracker && !paused && !preview && settings.get('tripLog') === true;
         const needed = enabled || recording;
         const route = bmw && needed ? bmw.locate(fix, at) : null;
         const road = route || (horizon && needed ? horizon.locate(fix, at) : null);
@@ -257,7 +267,9 @@ mgu.run({
                 settings.get('hud') !== true ? 'Проекция выключена' : !state.renderer ? 'Ожидание проекции' :
                 state.fix ? 'Позиция получена' : 'Ожидание позиции';
             cv.text(status, 75, 135, 44, theme.text, { font: 'bold', literal: true });
-            if (db) {
+            if (!db) {
+                cv.text('Добавьте camera_data.pack в каталог данных OAP', 75, 195, 28, theme.dim, { literal: true });
+            } else {
                 const date = db.date ? db.date.split('-').reverse().join('.') : '';
                 const detail = 'Neoline' + (date ? ' · ' + date : '') + ' · ' +
                     String(db.size).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' объектов';

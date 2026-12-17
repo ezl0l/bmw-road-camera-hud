@@ -117,8 +117,8 @@ for (const sizePercent of hudSetting.steps) {
         const card = cardText({ label: 'Стрелка', limit: 60, distance: 420, average: 64, flags });
         lines.length = 0;
         drawCard(canvas, card, 0, 0, place.scale, true);
-        const features = lines.slice(4, -1);
-        assert.deepStrictEqual(features.flatMap(({ text }) => text.split(' · ')), card.flags);
+        const features = lines.slice(4, -1).map(({ text }) => text.split(' · '));
+        assert.deepStrictEqual([].concat(...features), card.flags);
         for (const { text, x, y, size, opts } of lines) {
             const font = fonts.get(opts.font || 'label', size, text);
             for (const char of text) {

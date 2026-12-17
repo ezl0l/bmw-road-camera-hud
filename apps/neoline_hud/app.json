@@ -2,7 +2,7 @@
   "id": "neoline_hud",
   "title": "Дорожные камеры",
   "description": "Предупреждения о дорожных камерах на проекции BMW",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "vendor": "custom",
   "loggingId": "OACM",
   "iconGlyph": "CAM",

@@ -1,0 +1,54 @@
+--- a/kit/tools/build.py
++++ b/kit/tools/build.py
+@@ -586,14 +586,17 @@
+     return {'component': comp, 'layout': ui['containers']['500']['components'][str(WIDGET_COMPONENT_ID)]['cells']['Widget']['value']}
+
+
+-def build(app_id, language='en', preview_only=False):
++def build(app_id, language='en', preview_only=False, store_package=False):
+     language = normalize_language(language)
+-    if not preview_only and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
++    if not (preview_only or store_package) and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
+         raise SystemExit('BMW oap-sdk is missing. Extract it from your own head unit with kit/tools/extract_sdk.js, '
+                          'or use --preview-only for an offline preview (no installable package).')
+     adir = os.path.join(APPS, app_id)
+     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
++    version = spec['version']
+     spec = localize_spec(spec, language)
++    if store_package:
++        spec['version'] = version
+     spec.setdefault('id', app_id)
+     ver = spec['version']
+     stage = os.path.join(DIST, app_id)
+@@ -603,7 +606,8 @@
+     src = os.path.join(stage, 'source')
+     os.makedirs(os.path.join(src, 'javascript', 'kit'))
+     os.makedirs(os.path.join(src, 'config'))
+-    os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
++    if not (preview_only or store_package):
++        os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
+
+     manifest = manifest_for(json.loads(json.dumps(spec)))
+     missing = fit_to_unit(manifest, spec)
+@@ -748,8 +752,9 @@
+     if preview_only:
+         print('%s %s: offline preview in %s (NO SDK, NOT INSTALLABLE)' % (app_id, ver, stage))
+         return
+-    shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
+-    shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
++    if not store_package:
++        shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
++        shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
+
+     # --- rhmiData: package format (inside source/) and installed format ---
+     icon = spec['id'] + '_icon.png'
+@@ -786,6 +791,9 @@
+         json.dump(strings, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
+
++    if store_package:
++        return
++
+     ir = os.path.join(stage, 'rhmiData')
+     os.makedirs(os.path.join(ir, 'uiDescription'))
+     os.makedirs(os.path.join(ir, 'strings'))
