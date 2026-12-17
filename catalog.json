@@ -1,0 +1,46 @@
+{
+  "schema": 2,
+  "components": [
+    {
+      "id": "neoline_hud",
+      "kind": "app",
+      "version": "0.6.1",
+      "title": "Дорожные камеры",
+      "description": "Предупреждения о дорожных камерах на проекции BMW",
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "cluster-render": "0.4.0"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "artifact": {
+        "name": "neoline_hud@0.6.1.tgz",
+        "size": 2432506,
+        "sha256": "32cf844652a146f25bc357c3168c240572b4e2f59e3ba0f7f07457921ab32284",
+        "url": "https://github.com/ezl0l/bmw-road-camera-hud/releases/download/v0.6.1/neoline_hud%400.6.1.tgz"
+      }
+    },
+    {
+      "id": "cluster-render",
+      "kind": "tool",
+      "title": "Cluster renderer",
+      "version": "0.9.8",
+      "requires": {
+        "mgu-deploy": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "artifact": {
+        "name": "cluster-render@0.9.8.tgz",
+        "size": 1167375,
+        "sha256": "f14773a87028919664db52dc616f61483b959bb4dbb653ba7298573b64b6c01f",
+        "url": "https://github.com/robertnisipeanu/idrive-apps/releases/download/cluster-render%400.9.8/cluster-render%400.9.8.tgz"
+      }
+    }
+  ]
+}
