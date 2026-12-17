@@ -4,7 +4,7 @@
     {
       "id": "neoline_hud",
       "kind": "app",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "title": "Дорожные камеры",
       "description": "Предупреждения о дорожных камерах на проекции BMW",
       "requires": {
@@ -16,10 +16,10 @@
       ],
       "uninstallable": true,
       "artifact": {
-        "name": "neoline_hud@0.6.1.tgz",
-        "size": 2432506,
-        "sha256": "32cf844652a146f25bc357c3168c240572b4e2f59e3ba0f7f07457921ab32284",
-        "url": "https://github.com/ezl0l/bmw-road-camera-hud/releases/download/v0.6.1/neoline_hud%400.6.1.tgz"
+        "name": "neoline_hud@0.6.2.tgz",
+        "size": 2434180,
+        "sha256": "e71f191c7ba33f261f689140bc79648fd3786d6ed33492d8e5dadb543a994806",
+        "url": "https://github.com/ezl0l/bmw-road-camera-hud/releases/download/v0.6.2/neoline_hud%400.6.2.tgz"
       }
     },
     {
