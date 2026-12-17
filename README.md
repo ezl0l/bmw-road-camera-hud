@@ -1,66 +1,70 @@
-# Дорожные камеры для BMW iDrive 7
+# Road Cameras for BMW iDrive 7
 
-## Установка через MGU Store
+English · [Русский](README.ru.md)
 
-1. В настройках источников Store добавьте `ezl0l/bmw-road-camera-hud` и выберите канал **Releases**. Для источника по URL используйте [прямой каталог](https://raw.githubusercontent.com/ezl0l/bmw-road-camera-hud/main/catalog.json).
-2. Обновите список приложений и установите **Дорожные камеры**. Нужен `mgu-deploy` 0.7.11 или новее. Каталог содержит зависимость `cluster-render` для вывода на HUD.
-3. Откройте **Дорожные камеры → Показать пример**. На лобовом стекле пример появляется при остановке с подтверждённой скоростью.
+Road Cameras shows traffic camera alerts on the BMW head-up display. It works offline and can alert you even when navigation is inactive.
 
-Store сам подготавливает BMW SDK из штатного приложения на MGU. В пакет входят [исходная база от 2 ноября 2026 года](data/camera_data.pack) с 97 186 записями, включая 216 участков контроля средней скорости, и [база MapAtlas](data/MAPATLAS.md) с 42 745 точками в 40 странах Европы и 8 067 в США. Обе базы работают офлайн, поиск идёт по позиции автомобиля. Для замены исходной базы положите свой `camera_data.pack` в постоянный каталог `data/` приложения и перезапустите приложение.
+## Install with MGU Store
 
-## Центральный экран iDrive
+1. In the Store’s source settings, add `ezl0l/bmw-road-camera-hud` and select the **Releases** channel. To add the source by URL, use the [direct catalog](https://raw.githubusercontent.com/ezl0l/bmw-road-camera-hud/main/catalog.json).
+2. Refresh the app list and install **Road Cameras**. The app requires `mgu-deploy` 0.7.11 or later. The catalog also includes `cluster-render` for HUD output.
+3. Open **Road Cameras → Show demo**. The HUD demo appears once the car confirms it is stationary.
 
-В полноэкранном режиме с рендерером разделы **Обзор**, **Журнал** и **Настройки** доступны сверху. В штатном режиме между обзором и журналом можно переключаться нижней кнопкой.
+The Store prepares the BMW SDK from a built-in app on the head unit. The package includes the [original camera database dated November 2, 2026](data/camera_data.pack) with 97,186 records, including 216 average-speed sections, and the [MapAtlas database](data/MAPATLAS.md) with 42,745 points across 40 European countries and 8,067 in the United States. The app searches both databases offline using the car’s position. To replace the original database, put your `camera_data.pack` in the app’s persistent `data/` directory and restart the app.
 
-Один установочный пакет поддерживает русский, английский, немецкий, французский и испанский. Приложение переключает язык интерфейса и карточек HUD вслед за языком iDrive.
+## iDrive display
 
-![Демо предупреждения о дорожной камере](docs/screenshots/camera.png)
+The full-screen renderer puts **Overview**, **History**, and **Settings** in tabs across the top. In the standard view, use the bottom button to switch between Overview and History.
 
-[Главный экран](docs/screenshots/overview.png) · [Средняя скорость](docs/screenshots/average.png) · [Журнал камер](docs/screenshots/journal.png) · [Разбор проезда](docs/screenshots/pass.png)
+One package supports English, Russian, German, French, and Spanish. The interface and HUD cards follow the iDrive display language.
 
-Скриншоты сняты в офлайн-рендерере на демонстрационных сценариях.
+![Road camera warning demo on the iDrive display](docs/screenshots/en/camera.png)
 
-## Проекция на лобовом стекле
+[Overview](docs/screenshots/en/overview.png) · [Average speed](docs/screenshots/en/average.png) · [Camera history](docs/screenshots/en/journal.png) · [Pass details](docs/screenshots/en/pass.png)
 
-Кадры офлайн-рендерера HUD при штатном масштабе карточки 130%.
+The screenshots show demo scenarios captured in the offline renderer.
 
-**Камера «Стрелка».** До камеры 420 м, лимит 60 км/ч. На кадре красная фаза мигания при превышении.
+## Head-up display
 
-![Предупреждение о камере на проекции BMW](docs/screenshots/hud-camera.png)
+Offline HUD screenshots at the default card size of 130%.
 
-**Участок средней скорости.** До конца 1,2 км, лимит 60 км/ч, средняя скорость 64 км/ч.
+**Strelka speed camera.** The camera is 420 m ahead and the limit is 60 km/h. The ring is shown during the red phase of the speeding alert.
 
-![Средняя скорость и расстояние до конца участка на проекции BMW](docs/screenshots/hud-average.png)
+![Speed camera warning on the BMW head-up display](docs/screenshots/en/hud-camera.png)
 
-## Как работает приложение
+**Average-speed section.** The section ends in 1.2 km, the limit is 60 km/h, and the measured average is 64 km/h.
 
-Отдельное OAP читает позицию BMW MGU, работает в фоне без маршрута и показывает предупреждение справа над стандартным местом подсказки навигации. Пока рядом нет подходящей камеры, слой проекции скрыт. В меню можно выключить предупреждения и подстроить положение под видимую область HUD. «Показать пример» переключает обычную камеру и участок на экране MGU. На лобовом пример появляется при подтверждённой остановке.
+![Average speed and distance to the end of the section on the BMW head-up display](docs/screenshots/en/hud-average.png)
 
-«Размер карточки на HUD» по умолчанию 130% от исходного размера. В настройках доступны 100%, 115%, 130% и 140%. При смене размера правый край карточки и её нижняя граница остаются на месте.
+## How it works
 
-Под типом камеры выводятся признаки из базы: автобусная полоса, перекрёсток, пешеходный переход, обочина, парковка, разметка и съёмка в спину. При нескольких признаках текст переносится на следующие строки.
+The app runs in the background on the BMW head unit. It reads the car’s position and draws alerts on the right, above the standard navigation prompt. The HUD overlay stays hidden until there’s a camera ahead. You can turn off alerts or adjust their position in Settings. **Show demo** cycles through a fixed camera and an average-speed section on the iDrive display. On the HUD, the demo appears when the car confirms it is stationary.
 
-Кольцо лимита пульсирует красным раз в секунду, когда текущая скорость автомобиля достигает порога превышения. «Порог мигания при превышении» настраивается от 0 до 30 км/ч, по умолчанию +10 км/ч. При нуле достаточно любого превышения. При потере сигнала скорости или отсутствии лимита мигание отключается.
+**HUD card size** defaults to 130%. Settings offers 100%, 115%, 130%, and 140%. Resizing keeps the bottom and right edges anchored.
 
-Если штатная навигация отдаёт геометрию активного маршрута, приложение сверяет направление камеры с участком дороги у камеры и считает расстояние вдоль маршрута. Без маршрута используется основной прогнозируемый путь BMW `MapData.mpp` и координаты его участков из атрибута 7. Приложение запрашивает координаты порциями, учитывает направление каждого участка и обрывает геометрию на пропусках или разрывах. При недоступной геометрии поиск работает по позиции и курсу, с расстоянием по прямой. Экран OAP показывает текущий способ привязки.
+When available, the card lists details beneath the camera type, such as bus lane, intersection, crosswalk, shoulder, parking, lane markings, and rear capture. Multiple details wrap onto additional lines.
 
-Дистанция предупреждения по скорости включена по умолчанию. «Время до камеры» задаётся от 8 до 30 секунд, по умолчанию 15 секунд. Порог равен текущей скорости, умноженной на это время, в пределах от 100 до 2000 м. При недоступной скорости или выключенной адаптации используется порог камеры из базы. Если карточка уже появилась, торможение само по себе её не скрывает.
+The limit ring flashes red once a second when the car reaches the selected threshold above the limit. **Flashing threshold above the limit** ranges from 0 to 30 km/h and defaults to +10 km/h. At zero, any speed above the limit triggers flashing. The ring stops flashing if vehicle speed or the camera limit is unavailable.
 
-Для участка средняя рассчитывается по скорости автомобиля с момента пересечения начала. Если обе границы участка сопоставлены с дорогой, остаток считается вдоль неё. На близких параллельных полосах возможны ложные совпадения из-за точности координат камеры. Прогноз BMW может смениться после поворота, а дистанция предупреждения ограничена доступной геометрией.
+When BMW navigation provides the active route geometry, the app checks the camera’s direction against the road segment near it and measures distance along the route. Without an active route, it uses BMW’s most probable path (`MapData.mpp`) and segment coordinates from attribute 7. The app requests coordinates in batches, follows each segment’s direction, and stops at missing or disconnected segments. If geometry is unavailable, the app matches cameras using position and heading and measures straight-line distance. The Overview screen shows which matching mode is active.
 
-## Журнал камер
+**Speed-based alert distance** is on by default. **Time to camera** ranges from 8 to 30 seconds and defaults to 15. The app multiplies current speed by that time and clamps the distance to 100–2,000 m. It uses the database’s distance if speed is unavailable or the setting is off. Slowing down after a card appears keeps it visible while the camera remains ahead.
 
-Вкладка «Журнал» показывает по поездкам время, тип, координаты, оценку скорости при проезде, лимит и величину превышения. Стрелки листают записи. Оценка строится по скорости автомобиля около пересечения положения камеры. На участке сохраняется средняя за полный измеренный проезд. Настройка мигания влияет только на проекцию. В журнал идут превышения над лимитом после округления до 0,1 км/ч.
+For an average-speed section, the app calculates the average from vehicle speed after crossing the start. If both endpoints match the road, it measures the remaining distance along the road. Closely spaced parallel lanes can produce false matches because camera coordinates have limited precision. BMW’s predicted path can change after a turn, and alert distance depends on how much road geometry is available.
 
-Нажатие на запись или кнопка «Разбор» открывает график скорости за 8 секунд до и после проезда и схему с точкой камеры, записанным треком и геометрией дороги BMW при наличии. На графике отмечены момент проезда и лимит, а для участка отсчёт идёт от его конца. Для старых записей доступна сводка. Журнал сохраняет до 300 подробных разборов.
+## Camera history
 
-Запись включена по умолчанию и управляется настройкой «Сохранять превышения за поездку». Поездка начинается при движении и заканчивается при выключении готовности к движению или после 15 минут без движения. Журнал хранит до 20 поездок локально в `camera-trips.json` в каталоге данных OAP. Вероятное превышение оценивается по датчикам и базе камер.
+**History** groups entries by trip and shows the time, camera type, coordinates, estimated speed at the camera, the limit, and the amount above the limit. Use the arrows to browse. The app estimates speed from vehicle readings near the camera position. For average-speed sections, it saves the average for a complete measured pass. The flashing threshold controls the HUD only. History records passes that exceed the limit after rounding to 0.1 km/h.
 
-## Сборка пакета и подготовка своей базы
+Select an entry or choose **Details** to see a speed chart covering eight seconds before and after the pass. A map shows the camera position, the recorded track, and BMW road geometry when available. The chart marks the pass time and the speed limit. For average-speed sections, the pass time is measured at the end of the section. Older entries have summaries. The app keeps up to 300 detailed entries.
 
-Запустите `python3 tools/build_store.py`, чтобы собрать USB-пакет с базой из репозитория. Скопируйте `dist/mgu-repo` в корень USB-накопителя и выберите приложение из USB-источника Store. Для USB-установки `cluster-render` должен быть установлен. Команда `python3 tools/build_store.py --public-release` собирает пакет и каталог для GitHub Releases в `dist/store/`.
+**Log speeding events** is on by default. A trip starts when the car moves and ends when drive readiness is switched off or after 15 minutes without movement. The app stores up to 20 trips locally in `camera-trips.json` in its OAP data directory. Entries are estimates based on vehicle sensors and the camera database.
 
-Для своей базы и офлайн-тестов подготовьте рабочую копию [iDrive 7 App Kit](https://github.com/cauliflowermossgrape/idrive7-apps/tree/3ec77496db8683bb3d24ad3ac6facb05022625c4). Нужны Python 3 и Node.js.
+## Build the package or use your own database
+
+Run `python3 tools/build_store.py` to build a USB package with the bundled databases. Copy `dist/mgu-repo` to the root of a USB drive and select the app from the Store’s USB source. Install `cluster-render` before installing from USB. To build the package and catalog for GitHub Releases, run `python3 tools/build_store.py --public-release`. The output is in `dist/store/`.
+
+To build with your own database or run the offline tests, set up a working copy of the [pinned iDrive 7 App Kit](https://github.com/cauliflowermossgrape/idrive7-apps/tree/3ec77496db8683bb3d24ad3ac6facb05022625c4). You’ll need Python 3 and Node.js.
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/cauliflowermossgrape/idrive7-apps.git
@@ -70,7 +74,7 @@ cp kit/tools/test_neoline* idrive7-apps/kit/tools/
 cd idrive7-apps
 ```
 
-Соберите базу из каталога App Kit и вернитесь в корень проекта.
+Convert your database from the App Kit directory, then return to the project root to build the package.
 
 ```sh
 python3 apps/neoline_hud/prepare_data.py /path/to/cameras.csv --date YYYY-MM-DD
@@ -79,23 +83,21 @@ python3 tools/build_store.py --app-kit idrive7-apps \
   --camera-pack idrive7-apps/apps/neoline_hud/camera_data.pack
 ```
 
-Конвертер принимает CSV в UTF-8, в том числе сжатый как `.csv.gz` или `.csv.xz`. Заголовок и примеры записей есть в [тестовом CSV](testdata/cameras.csv). Для отдельной камеры поля `end_latitude` и `end_longitude` пустые. Для участка средней скорости указываются обе конечные координаты и `type_code` равен 4. Значения `direction_mode_raw` 0, 1 и 2 означают любое направление, заданное направление и оба встречных направления соответственно.
+The converter accepts UTF-8 CSV files, including `.csv.gz` or `.csv.xz`. The [test CSV](testdata/cameras.csv) contains the header and two synthetic records. Leave `end_latitude` and `end_longitude` empty for a point camera. For an average-speed section, fill in both fields and set `type_code` to 4. Set `direction_mode_raw` to 0 for any direction, 1 for the specified direction, or 2 for both directions along the specified heading.
 
-В репозитории есть синтетическая база из двух записей для проверки сборки и тестов.
+### MapAtlas for Europe and the United States
 
-### MapAtlas для Европы и США
+`data/mapatlas_data.pack` uses the May 21, 2024 snapshot and excludes 17 points reported inactive. The app identifies red-light cameras, average-speed points, and variable-limit cameras in the warning. MapAtlas supplies a single point for each average-speed location, so the warning shows the distance to that point. Calculating average speed through a section requires both endpoints. The app shows numerical limits for eligible fixed speed cameras with a constant limit. US and UK entries show camera alerts without numerical limits because the source units are uncertain. [MapAtlas / MapMetrics, CC BY 4.0](data/MAPATLAS.md).
 
-Пакет `data/mapatlas_data.pack` собран из снимка от 21 мая 2024 года. При импорте пропущено 17 точек с отметкой о неактивности. Для камер на красный свет, точек средней скорости и камер с переменным лимитом выводится предупреждение о соответствующем типе камеры. По точкам средней скорости MapAtlas показывается расстояние до точки. Для расчёта средней нужны две границы участка. Числовые лимиты показываются у стационарных скоростных камер с постоянным лимитом и надёжными единицами. Данные США и Великобритании используются для предупреждений без числового лимита из-за расхождения в единицах. [MapAtlas / MapMetrics, CC BY 4.0](data/MAPATLAS.md).
-
-Для повторной сборки скачайте `catalog.json`, GeoJSON из таблицы 40 европейских стран и файл `US.geojson` в одну папку. [Выгрузки MapAtlas](https://mapatlas.eu/camera-index#download-the-data).
+To rebuild the dataset, download `catalog.json`, the GeoJSON files from the table of 40 European countries, and `US.geojson` into one directory. [MapAtlas downloads](https://mapatlas.eu/camera-index#download-the-data).
 
 ```sh
 python3 tools/build_mapatlas.py /path/to/mapatlas-downloads --app-kit idrive7-apps
 ```
 
-## Проверка без автомобиля
+## Test without a car
 
-В подготовленной копии App Kit соберите офлайн-версию с тестовыми данными. Для этой проверки BMW SDK не требуется.
+From the App Kit checkout, build the offline preview with the test data. These tests run without the BMW SDK.
 
 ```sh
 python3 apps/neoline_hud/prepare_data.py ../testdata/cameras.csv --date 2000-01-01
@@ -104,4 +106,4 @@ node kit/tools/test_neoline_hud.js
 node kit/tools/test_neoline_horizon_hud.js
 ```
 
-Клиент `cluster_render_client.js` взят из [iDrive 7 App Kit](https://github.com/cauliflowermossgrape/idrive7-apps/blob/3ec77496db8683bb3d24ad3ac6facb05022625c4/apps/redline/cluster_render_client.js). Для него действует [лицензия MIT App Kit](LICENSE-App-Kit).
+The `cluster_render_client.js` client comes from the iDrive 7 App Kit and is covered by its MIT license. [Client source](https://github.com/cauliflowermossgrape/idrive7-apps/blob/3ec77496db8683bb3d24ad3ac6facb05022625c4/apps/redline/cluster_render_client.js) · [App Kit license](LICENSE-App-Kit).
