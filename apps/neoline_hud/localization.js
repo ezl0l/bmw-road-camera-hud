@@ -34,6 +34,8 @@ function t(key, ...args) {
     let label = row && current !== 'ru' ? row[LANGUAGES.indexOf(current)] : key;
     if (!row && current !== 'ru' && typeof key === 'string') {
         label = key.replace(/^(\d+ )([с]|км\/ч)$/, (_, number, unit) => number + t(unit));
+        label = label.replace(/^(\d+) км\/ч \/ (\d+(?:,\d+)?) ми\/ч$/, (_, kmh, mph) =>
+            kmh + ' ' + t('км/ч') + ' / ' + decimal(mph.replace(',', '.')) + ' ' + t('ми/ч'));
         if (key.startsWith('Version ')) label = t('Version') + key.slice(7);
     }
     return args.length ? label.replace(/\{(\d+)\}/g, (match, i) => i in args ? String(args[i]) : match) : label;

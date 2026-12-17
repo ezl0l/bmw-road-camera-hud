@@ -22,7 +22,7 @@ function cameraIcon(cv, x, y, color) {
     cv.arc(x, y + 2, 8, 11, 0, 360, color);
 }
 
-function drawOverview(ctx, state, db, hud) {
+function drawOverview(ctx, state, db, hud, units) {
     const t = ctx.theme();
     const cv = ctx.canvas(1600, 520).clear(t.bg);
     const label = (value, x, y, size, colour, font = 'label', align = 'left') =>
@@ -62,7 +62,7 @@ function drawOverview(ctx, state, db, hud) {
 
     const warning = state.demo || state.warning;
     if (warning) {
-        const card = cardText(warning, state.flash);
+        const card = cardText(warning, state.flash, units);
         label(state.demo ? 'Демо HUD' : 'Камера впереди', 636, 111, 28, BLUE, 'bold');
         label(card.label, 636, 170, 45, t.text, 'bold');
         label(card.distance, 632, 311, 126, t.text, 'num');
@@ -75,7 +75,7 @@ function drawOverview(ctx, state, db, hud) {
             cv.circle(1380, 243, 81, '#101720');
             cv.arc(1380, 243, 70, 76, 0, 360, ring);
             label(card.limit, 1380, 267, card.limit.length > 2 ? 52 : 70, t.text, 'num', 'center');
-            label('Лимит, км/ч', 1380, 358, 25, t.dim, 'label', 'center');
+            label(translate('Лимит, {0}', card.speedUnit), 1380, 358, 25, t.dim, 'label', 'center');
         }
         const details = card.average ? [card.average].concat(card.flags) : card.flags;
         if (details.length) {

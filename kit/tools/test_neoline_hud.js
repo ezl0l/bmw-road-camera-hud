@@ -12,6 +12,7 @@ const { BmwRoute } = require(path.join(app, 'bmw-route'));
 const { WIDTH, HEIGHT, cardText, drawCard, hudPosition } = require(path.join(app, 'hud-card'));
 const { Canvas } = require(path.join(app, 'kit/canvas'));
 const { HMI_CONTEXT, language } = require(path.join(app, 'localization'));
+const { formatDistance, formatSpeed } = require(path.join(app, 'units'));
 const fonts = require(path.join(app, 'kit/fonts'));
 const pack = require(path.join(app, 'kit/pack'));
 
@@ -26,6 +27,10 @@ const old = new CameraDatabase(Object.assign({}, stored, {
     version: 1, count: 1, records: catalog.records.slice(0, 24).toString('base64'),
 }));
 assert.strictEqual(old.read(0).flags, 0);
+assert.strictEqual(formatSpeed(100, { speed: 'mph' }, 1), '62,1 ми/ч');
+assert.deepStrictEqual(formatDistance(420, { distance: 'feet' }), { distance: '0,26', unit: 'ми' });
+assert.deepStrictEqual(formatDistance(300, { distance: 'feet' }), { distance: '980', unit: 'фут' });
+assert.deepStrictEqual(formatDistance(300, { distance: 'yards' }), { distance: '330', unit: 'ярд' });
 
 function fix(metres, seconds, heading, speed, side) {
     return { lat: 56 + metres / 111195, lon: 60 + (side || 0) / 62180, heading, at: seconds * 1000, speed };
@@ -136,7 +141,9 @@ for (const sizePercent of hudSetting.steps) {
         const card = cardText({ label: 'Стрелка', limit: 60, distance: 420, average: 64, flags });
         lines.length = 0;
         drawCard(canvas, card, 0, 0, place.scale, true);
-        const features = lines.slice(4, -1).map(({ text }) => text.split(' · '));
+        const labelIndex = lines.findIndex(({ text }) => text === card.label);
+        assert(labelIndex >= 0);
+        const features = lines.slice(labelIndex + 1, -1).map(({ text }) => text.split(' · '));
         assert.deepStrictEqual([].concat(...features), card.flags);
         for (const { text, x, y, size, opts } of lines) {
             const font = fonts.get(opts.font || 'label', size, text);
@@ -284,8 +291,15 @@ async function integration() {
 
         car.statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
         const labels = {}, visible = {};
+        let screenText = [];
         const context = {
-            background: state, settings: bg.settings, canvas: (w, h) => new Canvas(w, h),
+            background: state, settings: bg.settings,
+            canvas(w, h) {
+                screenText = [];
+                const cv = new Canvas(w, h), text = cv.text.bind(cv);
+                cv.text = (value, ...args) => { screenText.push(value); return text(value, ...args); };
+                return cv;
+            },
             theme: () => ({ bg: '#141a21', text: '#ffffff', dim: '#bbc8d6' }),
             loop(_screen, _fps, callback) { render = callback; },
             onTab: (callback) => { selectTab = callback; },
@@ -318,6 +332,30 @@ async function integration() {
         assert.strictEqual(visible.BTN_PAGE, false);
         await buttons.BTN_PREV();
         assert(hasPixel(screen.d, 130, 215, 239));
+        const speedUnits = watches.get('de.bmw.infotainment.vehicle.Vehicle').statusNewCurrentUnitsStatusExt;
+        const distanceUnits = watches.get('de.bmw.infrastructure.EnvironmentalInformation').UnitBN2020;
+        speedUnits({ unitOfMeasurementSpeedometerDigital: 'MEILEN' });
+        distanceUnits({ unitOfMeasurementMileage: 'KILOMETER' });
+        assert.deepStrictEqual(state.units(), { speed: 'mph', distance: 'metric' });
+        await render();
+        assert(screenText.includes('Скорость, ми/ч'));
+        assert(screenText.some(text => text.includes('Оценка 45,4 ми/ч · Лимит 37 ми/ч')));
+        await selectTab(1);
+        assert(screenText.includes('45,4 ми/ч') && screenText.includes('+8,1 ми/ч'));
+        distanceUnits({ unitOfMeasurementMileage: 'MEILEN' });
+        assert.deepStrictEqual(state.units(), { speed: 'mph', distance: 'feet' });
+        speedUnits({ unitOfMeasurementSpeedometerDigital: 'SIGNAL_UNGUELTIG' });
+        assert.deepStrictEqual(state.units(), { speed: 'mph', distance: 'feet' });
+        speedUnits({ unitOfMeasurementSpeedometerDigital: 'DEFAULT' });
+        distanceUnits({ unitOfMeasurementMileage: 'DEFAULT' });
+        assert.deepStrictEqual(state.units(), { speed: 'kmh', distance: 'metric' });
+        speedUnits({ unitOfMeasurementSpeedometerDigital: 'MEILEN' });
+        distanceUnits({ unitOfMeasurementMileage: 'MEILEN' });
+        values.speedUnit = 'kmh';
+        values.distanceUnit = 'yards';
+        assert.deepStrictEqual(state.units(), { speed: 'kmh', distance: 'yards' });
+        values.distanceUnit = 'metric';
+        assert.deepStrictEqual(state.units(), { speed: 'kmh', distance: 'metric' });
         await selectTab(1);
         assert.strictEqual(labels.BTN_ACTION, 'Разбор');
         await buttons.BTN_SECTION();
@@ -339,6 +377,13 @@ async function integration() {
         buttons.BTN_ACTION();
         assert.strictEqual(state.view().demo.average, 64);
         assert.strictEqual(state.view().flash, null);
+        const metricHud = overlay.pixelsSent;
+        values.speedUnit = 'auto';
+        values.distanceUnit = 'auto';
+        handlers.settings('speedUnit');
+        assert(!overlay.pixelsSent.equals(metricHud));
+        assert.strictEqual(state.view().demo.limit, 60);
+        assert.strictEqual(state.view().demo.average, 64);
         const { currentDisplayLanguage } = watches.get(HMI_CONTEXT);
         for (const [hmi, code, action, distance] of [
             ['ENGLISCH__US', 'en', 'Show demo', '1.2'],
@@ -352,6 +397,10 @@ async function integration() {
             assert.strictEqual(language(), code);
             assert.strictEqual(labels.BTN_ACTION, action);
             assert.strictEqual(cardText(state.view().demo).distance, distance);
+            const imperial = cardText(state.view().demo, null, state.units());
+            assert.strictEqual(imperial.limit, '37');
+            assert.strictEqual(imperial.distance, code === 'en' ? '0.75' : '0,75');
+            assert.strictEqual(imperial.speedUnit, code === 'ru' ? 'ми/ч' : 'mph');
         }
         if (process.env.NEOLINE_HUD_PREVIEW) fs.writeFileSync(process.env.NEOLINE_HUD_PREVIEW, screen.png());
         pause(true);
@@ -406,5 +455,5 @@ async function nativeRoute() {
     assert.strictEqual(calls.length, 1);
 }
 
-integration().then(nativeRoute).then(() => console.log('Road camera HUD: camera data, HUD alerts, BMW route export and curved-road matching passed'))
+integration().then(nativeRoute).then(() => console.log('Road camera HUD: units, camera data, HUD alerts and BMW route matching passed'))
     .catch((error) => { console.error(error); process.exitCode = 1; });

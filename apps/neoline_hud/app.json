@@ -2,7 +2,7 @@
   "id": "neoline_hud",
   "title": "Дорожные камеры",
   "description": "Предупреждения о дорожных камерах на проекции BMW",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "vendor": "custom",
   "loggingId": "OACM",
   "iconGlyph": "CAM",
@@ -44,6 +44,16 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "following the digital speedometer units",
+      "_instances": "1",
+      "statusNewCurrentUnitsStatusExt": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "following the vehicle's distance units",
+      "_instances": "1",
+      "UnitBN2020": "rs"
     }
   },
   "screens": [
@@ -62,6 +72,10 @@
   ],
   "settings": [
     {"key": "hud", "label": "Предупреждения на проекции", "type": "bool", "default": true},
+    {"key": "speedUnit", "label": "Единицы скорости", "type": "choice", "default": "auto",
+     "options": [["auto", "Как в iDrive"], ["kmh", "км/ч"], ["mph", "ми/ч"]]},
+    {"key": "distanceUnit", "label": "Единицы расстояния", "type": "choice", "default": "auto",
+     "options": [["auto", "Как в iDrive"], ["metric", "км и м"], ["feet", "мили и футы"], ["yards", "мили и ярды"]]},
     {"key": "adaptiveAlert", "label": "Дистанция предупреждения по скорости", "type": "bool", "default": true},
     {"key": "alertSeconds", "label": "Время до камеры", "type": "number", "unit": "с", "default": 15,
      "steps": [8, 10, 12, 15, 18, 20, 25, 30], "when": {"adaptiveAlert": true}},

@@ -5,6 +5,7 @@ const { CLIP_MS } = require('./trip-journal');
 const { withAlpha } = require('./kit/canvas');
 const { panel } = require('./app-view');
 const { t: translate, cameraLabel, decimal } = require('./localization');
+const { speedValue, speedUnit, formatSpeed } = require('./units');
 
 const ROWS = 3;
 
@@ -15,7 +16,7 @@ function stamp(ms, full) {
     return full ? pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + '  ' + time : time;
 }
 
-function drawJournal(ctx, journal, page, openPass) {
+function drawJournal(ctx, journal, page, openPass, units) {
     const theme = ctx.theme();
     const cv = ctx.canvas(1600, 520).clear(theme.bg);
     const pages = [];
@@ -47,17 +48,19 @@ function drawJournal(ctx, journal, page, openPass) {
         events.forEach((entry, row) => {
             const y = 211 + row * 108;
             const source = entry.source === 'route' || entry.source === 'horizon' ? 'дорога BMW' : 'по курсу';
-            const excess = Math.round((entry.speed - entry.limit) * 10) / 10;
+            const excess = entry.speed - entry.limit;
             panel(cv, theme, 44, y - 59, 1512, 98);
             label(stamp(entry.time, false), 74, y - 5, 28, '#82d7ef');
             label(cameraLabel(entry.type), 203, y - 7, 33, theme.text);
             label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5) + '  ·  ' + translate(source), 203, y + 22, 23, theme.dim);
-            const measured = entry.average ? translate('Средняя {0} км/ч', decimal(entry.speed)) :
-                decimal(entry.speed) + ' ' + translate('км/ч');
+            const speed = formatSpeed(entry.speed, units, 1);
+            const measured = entry.average ? translate('Средняя {0}', speed) : speed;
             label(measured, 1252, y - 7, 32, theme.text, 'right');
-            label(translate('Лимит {0} км/ч', entry.limit), 1252, y + 22, 23, theme.dim, 'right');
+            label(translate('Лимит {0}', formatSpeed(entry.limit, units)), 1252, y + 22, 23, theme.dim, 'right');
             cv.roundRect(1280, y - 36, 216, 53, 12, '#382b21');
-            label('+' + decimal(excess) + ' ' + translate('км/ч'), 1388, y - 2, 28, '#ffc383', 'center');
+            const difference = speedValue(excess, units) < 0.05 ?
+                '<' + decimal(0.1) + ' ' + speedUnit(units) : '+' + formatSpeed(excess, units, 1);
+            label(difference, 1388, y - 2, 28, '#ffc383', 'center');
             if (openPass && typeof cv.target === 'function') {
                 cv.polyline([[1517, y - 20], [1528, y - 9], [1517, y + 2]], 2, theme.dim);
                 cv.target(44, y - 59, 1512, 98, () => openPass(entry), 'camera-pass-' + entry.time + '-' + row, 22);
@@ -67,7 +70,7 @@ function drawJournal(ctx, journal, page, openPass) {
     return { canvas: cv, page: index, pages: pages.length, entries: selected ? selected.events : [] };
 }
 
-function drawPass(ctx, entry) {
+function drawPass(ctx, entry, units) {
     const t = ctx.theme();
     const cv = ctx.canvas(1600, 520).clear(t.bg);
     const label = (value, x, y, size, colour, align = 'left') =>
@@ -79,8 +82,8 @@ function drawPass(ctx, entry) {
     }
 
     label(cameraLabel(entry.type), 70, 69, 40, t.text);
-    label(stamp(entry.time, true) + ' · ' + translate(entry.average ? 'Средняя {0} км/ч' : 'Оценка {0} км/ч',
-        decimal(entry.speed)) + ' · ' + translate('Лимит {0} км/ч', entry.limit), 70, 111, 27, t.dim);
+    label(stamp(entry.time, true) + ' · ' + translate(entry.average ? 'Средняя {0}' : 'Оценка {0}',
+        formatSpeed(entry.speed, units, 1)) + ' · ' + translate('Лимит {0}', formatSpeed(entry.limit, units)), 70, 111, 27, t.dim);
     label(entry.lat.toFixed(5) + ', ' + entry.lon.toFixed(5), 1520, 69, 24, t.dim, 'right');
     const detail = entry.analysis;
     if (!detail) {
@@ -94,15 +97,17 @@ function drawPass(ctx, entry) {
     panel(cv, t, 956, 133, 600, 367);
     const plot = { x: 130, y: 202, w: 775, h: 205 };
     const data = (Array.isArray(detail.speed) ? detail.speed : []).filter((p) => Array.isArray(p) &&
-        Number.isFinite(p[0]) && Math.abs(p[0]) <= CLIP_MS && Number.isFinite(p[1]) && p[1] >= 0);
+        Number.isFinite(p[0]) && Math.abs(p[0]) <= CLIP_MS && Number.isFinite(p[1]) && p[1] >= 0)
+        .map(([at, speed]) => [at, speedValue(speed, units)]);
     const grid = withAlpha(t.dim, 0.26);
     const accent = '#82d7ef', warning = '#ffc383';
     const x = (ms) => plot.x + (ms + CLIP_MS) * plot.w / (2 * CLIP_MS);
-    label('Скорость, км/ч', 70, 177, 29, t.text);
+    label(translate('Скорость, {0}', speedUnit(units)), 70, 177, 29, t.text);
     if (!detail.complete) label('Неполное окно записи', plot.x + plot.w, 177, 22, t.dim, 'right');
 
     if (data.length) {
-        const values = [entry.limit].concat(data.map((p) => p[1]));
+        const limit = speedValue(entry.limit, units);
+        const values = [limit].concat(data.map((p) => p[1]));
         const low = Math.min(...values), high = Math.max(...values);
         const step = Math.max(5, 5 * Math.ceil((high - low + 4) / 20));
         const bottom = Math.max(0, Math.floor((low - 2) / step) * step);
@@ -112,7 +117,7 @@ function drawPass(ctx, entry) {
             cv.line(plot.x, y(v), plot.x + plot.w, y(v), 1, grid);
             label(String(v), plot.x - 12, y(v) + 7, 18, t.dim, 'right');
         }
-        cv.line(plot.x, y(entry.limit), plot.x + plot.w, y(entry.limit), 2, warning);
+        cv.line(plot.x, y(limit), plot.x + plot.w, y(limit), 2, warning);
         cv.line(x(0), plot.y, x(0), plot.y + plot.h, 2, withAlpha(t.text, 0.55));
         const [[firstT, firstV]] = data;
         cv.circle(x(firstT), y(firstV), 3.5, accent);

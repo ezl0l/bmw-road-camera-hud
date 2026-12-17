@@ -18,6 +18,8 @@ The full-screen renderer puts **Overview**, **History**, and **Settings** in tab
 
 One package supports English, Russian, German, French, and Spanish. The interface and HUD cards follow the iDrive display language.
 
+Starting in 0.6.5, **Speed units** and **Distance units** follow iDrive by default. You can also choose km/h or mph for speed, and km/m, mi/ft, or mi/yd for distance. The setting applies to the HUD, the iDrive display, and the History speed chart. Automatic mode uses metric units until it receives a unit preference from the car. The flashing threshold picker shows each choice in both km/h and mph.
+
 ![Road camera warning demo on the iDrive display](docs/screenshots/en/camera.png)
 
 [Overview](docs/screenshots/en/overview.png) · [Average speed](docs/screenshots/en/average.png) · [Camera history](docs/screenshots/en/journal.png) · [Pass details](docs/screenshots/en/pass.png)
@@ -35,6 +37,8 @@ Offline HUD screenshots at the default card size of 130%.
 **Average-speed section.** The section ends in 1.2 km, the limit is 60 km/h, and the measured average is 64 km/h.
 
 ![Average speed and distance to the end of the section on the BMW head-up display](docs/screenshots/en/hud-average.png)
+
+[HUD example with miles and mph](docs/screenshots/en/hud-mph.png)
 
 ## How it works
 

@@ -48,15 +48,25 @@ def write_json(file, value):
 def translations():
     source = subprocess.check_output([
         "node", "-e",
-        "const { LANGUAGES } = require(process.argv[1] + '/localization');"
-        "console.log(JSON.stringify({ languages: LANGUAGES, words: require(process.argv[1] + '/locales') }));",
+        "const root = process.argv[1];"
+        "const { LANGUAGES, setDisplayLanguage, t } = require(root + '/localization');"
+        "const { formatSpeed } = require(root + '/units');"
+        "const threshold = require(root + '/app.json').settings.find(s => s.key === 'overspeedKmh');"
+        "const labels = Object.fromEntries(threshold.steps.map(step => [step,"
+        "  formatSpeed(step) + ' / ' + formatSpeed(step, { speed: 'mph' }, 1)]));"
+        "const words = require(root + '/locales');"
+        "for (const label of Object.values(labels)) words[label] = LANGUAGES.map(language => {"
+        "  setDisplayLanguage(language); return t(label);"
+        "});"
+        "console.log(JSON.stringify({ languages: LANGUAGES, words, labels }));",
         str(APP),
     ], text=True)
     catalog = json.loads(source)
-    return {
+    locales = {
         language: {key: values[index] for key, values in catalog["words"].items()}
         for index, language in enumerate(catalog["languages"])
     }
+    return locales, catalog["labels"]
 
 
 def localize_resources(package, locales):
@@ -78,7 +88,7 @@ def localize_resources(package, locales):
         write_json(file, strings)
 
 
-def stage_app_kit(work, app_kit, camera_pack):
+def stage_app_kit(work, app_kit, camera_pack, spec):
     run("git", "init", "--quiet", cwd=work)
     run("git", "fetch", "--quiet", "--depth=1", app_kit, APP_KIT_REVISION, cwd=work)
     run("git", "checkout", "--quiet", "--detach", APP_KIT_REVISION, cwd=work)
@@ -86,8 +96,9 @@ def stage_app_kit(work, app_kit, camera_pack):
     app = work / "apps" / APP.name
     app.mkdir()
     for file in sorted(APP.iterdir()):
-        if file.suffix == ".js" or file.name == "app.json":
+        if file.suffix == ".js":
             shutil.copyfile(file, app / file.name)
+    write_json(app / "app.json", spec)
     shutil.copyfile(camera_pack, app / "camera_data.pack")
     shutil.copyfile(ROOT / "data" / "mapatlas_data.pack", app / "mapatlas_data.pack")
     run(
@@ -140,7 +151,9 @@ def main():
     parser.add_argument("--app-kit", type=Path, help="use a local Git checkout of the pinned App Kit")
     args = parser.parse_args()
     spec = json.loads((APP / "app.json").read_text(encoding="utf-8"))
-    locales = translations()
+    locales, threshold_labels = translations()
+    threshold = next(setting for setting in spec["settings"] if setting["key"] == "overspeedKmh")
+    threshold["labels"] = threshold_labels
     version = spec["version"]
     name = f"{spec['id']}@{version}.tgz"
     out = ROOT / "dist" / ("store" if args.public_release else "mgu-repo/bmw-road-camera-hud")
@@ -150,6 +163,7 @@ def main():
             Path(work),
             str(args.app_kit.resolve()) if args.app_kit else APP_KIT,
             args.camera_pack.resolve(),
+            spec,
         )
         metadata = package / "package.json"
         data = json.loads(metadata.read_text(encoding="utf-8"))

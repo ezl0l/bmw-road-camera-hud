@@ -1,6 +1,7 @@
 'use strict';
 
-const { t, cameraLabel, decimal } = require('./localization');
+const { t, cameraLabel } = require('./localization');
+const { speedValue, speedUnit, formatSpeed, formatDistance } = require('./units');
 
 const WIDTH = 200, BASE_HEIGHT = 82;
 const FLAG_SIZE = 13, FLAG_STEP = 15, MAX_FLAG_LINES = 3;
@@ -21,15 +22,16 @@ const NUMBER = { font: 'num', align: 'right', literal: true };
 const RIGHT = { align: 'right', literal: true };
 const CENTER = { align: 'center', literal: true };
 
-function cardText(warning, flash) {
-    const metres = Math.max(10, Math.round(warning.distance / 10) * 10);
+function cardText(warning, flash, units) {
+    const distance = formatDistance(warning.distance, units);
     return {
         label: cameraLabel(warning.label),
-        limit: warning.limit > 0 ? String(warning.limit) : '',
+        limit: warning.limit > 0 ? String(Math.round(speedValue(warning.limit, units))) : '',
+        speedUnit: speedUnit(units),
         flash,
-        distance: metres < 1000 ? String(metres) : decimal((metres / 1000).toFixed(1)),
-        unit: t(metres < 1000 ? 'м' : 'км'),
-        average: Number.isFinite(warning.average) ? t('Средняя {0} км/ч', Math.round(warning.average)) : '',
+        distance: distance.distance,
+        unit: distance.unit,
+        average: Number.isFinite(warning.average) ? t('Средняя {0}', formatSpeed(warning.average, units)) : '',
         flags: CONTROL_FLAGS.filter(([bit]) => warning.flags & bit).map(([, label]) => t(label)),
     };
 }
@@ -66,7 +68,8 @@ function drawCard(cv, card, x, y, scale, alignBottom) {
     if (card.limit) {
         const cx = right - 15;
         cv.arc(px(cx), py(21), 14 * scale, 16 * scale, 0, 360, FLASH_RED[card.flash] || AMBER);
-        text(card.limit, cx, 26, card.limit.length > 2 ? 13 : 17, AMBER, CENTER);
+        text(card.limit, cx, 22, card.limit.length > 2 ? 13 : 16, AMBER, CENTER);
+        text(card.speedUnit, cx, 30, 8, AMBER, CENTER);
     }
     const labelWidth = measure(card.label, 14, RIGHT);
     const labelSize = labelWidth > right - 26 ? Math.max(11, 14 * (right - 26) / labelWidth) : 14;

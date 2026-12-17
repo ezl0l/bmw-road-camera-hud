@@ -14,11 +14,14 @@ const { drawJournal, drawPass } = require('./journal-view');
 const { drawOverview } = require('./app-view');
 const { conditionOf } = require('./kit/car');
 const { HMI_CONTEXT, setDisplayLanguage, language, t } = require('./localization');
+const { bmwUnit, displayUnits } = require('./units');
 const { ClusterRender } = require('./cluster_render_client');
 const { cardText, drawCard, hudPosition } = require('./hud-card');
 
 const NAV = 'de.bmw.infotainment.navigation.positioning.Positioning';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
+const VEHICLE_UNITS = 'de.bmw.infotainment.vehicle.Vehicle';
+const ENVIRONMENT = 'de.bmw.infrastructure.EnvironmentalInformation';
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 const SPEED_MAX_AGE = 2000;
 const FLASH_HALF_PERIOD = 500;
@@ -87,6 +90,8 @@ function background(bg, preview) {
     let flashStarted = null, flash = null;
     let roadMode = 'inactive';
     let condition, conditionAt = -Infinity;
+    let bmwSpeed, bmwDistance;
+    const units = () => displayUnits(settings, bmwSpeed, bmwDistance);
 
     function drop() {
         const ref = layer;
@@ -155,6 +160,18 @@ function background(bg, preview) {
         watch(HMI_CONTEXT, 'HMI_CID', {
             currentDisplayLanguage: setDisplayLanguage,
         }).catch((error) => log.warn('display language: ' + error));
+        watch(VEHICLE_UNITS, '1', {
+            statusNewCurrentUnitsStatusExt(data) {
+                const unit = bmwUnit(field(data, 'unitOfMeasurementSpeedometerDigital', 2));
+                if (unit !== undefined) bmwSpeed = unit;
+            },
+        }).catch((error) => log.warn('speed units: ' + error));
+        watch(ENVIRONMENT, '1', {
+            UnitBN2020(data) {
+                const unit = bmwUnit(field(data, 'unitOfMeasurementMileage', 2));
+                if (unit !== undefined) bmwDistance = unit;
+            },
+        }).catch((error) => log.warn('distance units: ' + error));
         watch(NAV, 'Main_Instance', {
             currentLocation: (data) => { match = position(data, mono()); },
             rawPositionData: (data) => { raw = position(data, mono()); },
@@ -211,11 +228,12 @@ function background(bg, preview) {
             flash = null;
         }
         const output = demo && drivingSpeed !== null && drivingSpeed <= 2 ? demo : warning;
-        draw(output && cardText(output, output === displayed ? flash : null), at);
+        draw(output && cardText(output, output === displayed ? flash : null, units()), at);
     }
 
     settings.onChange((key) => {
-        if (['hud', 'hudSize', 'hudX', 'hudY', 'adaptiveAlert', 'alertSeconds', 'overspeedKmh', 'tripLog'].includes(key)) tick();
+        if (['hud', 'hudSize', 'hudX', 'hudY', 'adaptiveAlert', 'alertSeconds', 'overspeedKmh', 'tripLog',
+            'speedUnit', 'distanceUnit'].includes(key)) tick();
     });
     if (bg.onPanic) bg.onPanic((on) => {
         paused = on;
@@ -227,6 +245,7 @@ function background(bg, preview) {
     return {
         database,
         journal,
+        units,
         view: () => ({ warning, demo, flash, roadMode, renderer: cr.ready, fix: !!lastFix, paused }),
         demo() {
             if (speed !== null && mono() - speedAt < SPEED_MAX_AGE && speed > 2) return;
@@ -274,8 +293,9 @@ mgu.run({
             ? journalPage + by >= 0 && journalPage + by < journalPages
             : page === 'pass' && passIndex >= 0 && passIndex + by >= 0 && passIndex + by < entries.length;
         function canvasForPage() {
+            const units = bg && bg.units ? bg.units() : displayUnits(settings);
             if (page === 'journal') {
-                const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass);
+                const result = drawJournal(ctx, bg && bg.journal, journalPage, openPass, units);
                 journalPage = result.page;
                 journalPages = result.pages;
                 visibleEntries = result.entries;
@@ -285,9 +305,9 @@ mgu.run({
                 entries = [];
                 for (const trip of bg && bg.journal ? bg.journal.trips : []) entries.push(...trip.events.slice().reverse());
                 passIndex = entries.indexOf(selectedPass);
-                return drawPass(ctx, selectedPass);
+                return drawPass(ctx, selectedPass, units);
             }
-            return drawOverview(ctx, bg ? bg.view() : {}, bg && bg.database, settings.get('hud') === true);
+            return drawOverview(ctx, bg ? bg.view() : {}, bg && bg.database, settings.get('hud') === true, units);
         }
 
         const render = () => {
